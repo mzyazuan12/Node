@@ -51,6 +51,11 @@ interface RedditListing {
 
 /**
  * Extract the canonical Reddit thread URL from various formats
+ * Handles:
+ * - https://reddit.com/r/subreddit/comments/abc123/title
+ * - https://www.reddit.com/r/subreddit/abc123  (without /comments/)
+ * - https://old.reddit.com/r/subreddit/comments/abc123
+ * - https://reddit.com/abc123 (short post ID format)
  */
 export function normalizeRedditUrl(url: string): string {
     // Remove query params and trailing slashes
@@ -64,7 +69,50 @@ export function normalizeRedditUrl(url: string): string {
         throw new Error('Short redd.it links are not supported. Please use the full Reddit URL.');
     }
 
+    // If URL already has /comments/, it's already in the correct format
+    if (normalized.includes('/comments/')) {
+        return normalized;
+    }
+
+    // Try to extract post ID from various URL formats and convert to comments URL
+    // Format: /r/subreddit/s/postId (share links)
+    const shareMatch = normalized.match(/\/r\/([^/]+)\/s\/([a-zA-Z0-9]+)/);
+    if (shareMatch) {
+        const [, subreddit, postId] = shareMatch;
+        return `https://reddit.com/r/${subreddit}/comments/${postId}`;
+    }
+
+    // Format: /r/subreddit/postId (some URLs without /comments/)
+    const directMatch = normalized.match(/\/r\/([^/]+)\/([a-zA-Z0-9]{5,10})$/);
+    if (directMatch) {
+        const [, subreddit, postId] = directMatch;
+        return `https://reddit.com/r/${subreddit}/comments/${postId}`;
+    }
+
+    // Format: just a post ID at the end like /abc123
+    const postIdMatch = normalized.match(/\/([a-zA-Z0-9]{5,10})$/);
+    if (postIdMatch) {
+        // Can't determine subreddit from just ID, return as-is and let fetch fail with helpful error
+        console.warn('[THREAD_PARSER] URL format may not include full post path:', normalized);
+    }
+
     return normalized;
+}
+
+/**
+ * Validate if a URL is a valid Reddit post URL
+ */
+export function isValidRedditUrl(url: string): boolean {
+    if (!url.includes('reddit.com')) {
+        return false;
+    }
+    
+    // Must have either /comments/ or look like a subreddit post URL
+    const hasComments = url.includes('/comments/');
+    const hasSubredditPost = /\/r\/[^/]+\/[a-zA-Z0-9]+/.test(url);
+    const hasShareLink = /\/r\/[^/]+\/s\/[a-zA-Z0-9]+/.test(url);
+    
+    return hasComments || hasSubredditPost || hasShareLink;
 }
 
 /**

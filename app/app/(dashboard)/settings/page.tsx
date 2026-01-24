@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -20,37 +20,155 @@ import {
   AlertTriangle,
   Save,
   RotateCcw,
+  Loader2,
+  Plug,
 } from "lucide-react";
+import { useProjects } from "@/lib/contexts/project-context";
+import Link from "next/link";
 
 export default function SettingsPage() {
-  const [projectName, setProjectName] = useState("my-saas-app");
+  const { selectedProject, selectedProjectId, refreshProjects, projects, loading: projectsLoading } = useProjects();
+  
+  const [projectName, setProjectName] = useState("");
   const [defaultBranch, setDefaultBranch] = useState("main");
+  const [installCommand, setInstallCommand] = useState("npm install");
   const [buildCommand, setBuildCommand] = useState("npm run build");
   const [testCommand, setTestCommand] = useState("npm test");
   const [allowWorkflowEdits, setAllowWorkflowEdits] = useState(false);
   const [maxIterations, setMaxIterations] = useState("3");
   const [protectedDirs, setProtectedDirs] = useState(".github, .env, config");
   const [hasChanges, setHasChanges] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  // Load project data when selected project changes
+  useEffect(() => {
+    if (selectedProject) {
+      setProjectName(selectedProject.name);
+      setInstallCommand(selectedProject.installCommand || "npm install");
+      setBuildCommand(selectedProject.buildCommand || "npm run build");
+      setTestCommand(selectedProject.testCommand || "npm test");
+      setHasChanges(false);
+    }
+  }, [selectedProject]);
 
   const handleChange = () => {
     setHasChanges(true);
   };
+
+  const handleSave = async () => {
+    if (!selectedProjectId) return;
+    
+    try {
+      setSaving(true);
+      const response = await fetch(`/api/projects/${selectedProjectId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: projectName,
+          installCommand,
+          buildCommand,
+          testCommand,
+        }),
+      });
+      
+      const result = await response.json();
+      if (result.success) {
+        setHasChanges(false);
+        await refreshProjects();
+      } else {
+        alert(`Failed to save: ${result.error}`);
+      }
+    } catch (error) {
+      console.error('Failed to save settings:', error);
+      alert('Failed to save settings');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDiscard = () => {
+    if (selectedProject) {
+      setProjectName(selectedProject.name);
+      setInstallCommand(selectedProject.installCommand || "npm install");
+      setBuildCommand(selectedProject.buildCommand || "npm run build");
+      setTestCommand(selectedProject.testCommand || "npm test");
+      setHasChanges(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!selectedProjectId) return;
+    
+    const confirmed = confirm(`Are you sure you want to delete "${projectName}"? This action cannot be undone.`);
+    if (!confirmed) return;
+    
+    try {
+      setDeleting(true);
+      const response = await fetch(`/api/projects/${selectedProjectId}`, {
+        method: 'DELETE',
+      });
+      
+      const result = await response.json();
+      if (result.success) {
+        await refreshProjects();
+      } else {
+        alert(`Failed to delete: ${result.error}`);
+      }
+    } catch (error) {
+      console.error('Failed to delete project:', error);
+      alert('Failed to delete project');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  if (projectsLoading) {
+    return (
+      <div className="p-6 lg:p-8 flex items-center justify-center min-h-[400px]">
+        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  if (projects.length === 0 || !selectedProject) {
+    return (
+      <div className="p-6 lg:p-8">
+        <Card className="border-dashed">
+          <CardContent className="py-12 text-center">
+            <Plug className="w-12 h-12 mx-auto mb-4 text-muted-foreground" />
+            <h3 className="text-lg font-semibold mb-2">No Project Selected</h3>
+            <p className="text-muted-foreground mb-4">
+              Create a project first to configure settings.
+            </p>
+            <Link href="/app/integrations">
+              <Button>Set Up Integrations</Button>
+            </Link>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
 
   return (
     <div className="p-6 lg:p-8">
       <div className="flex items-center justify-between mb-6">
         <div>
           <h1 className="text-2xl font-bold">Settings</h1>
-          <p className="text-muted-foreground">Configure your project preferences</p>
+          <p className="text-muted-foreground">Configure your project preferences for {selectedProject.name}</p>
         </div>
         {hasChanges && (
           <div className="flex items-center gap-2">
-            <Button variant="outline" onClick={() => setHasChanges(false)}>
+            <Button variant="outline" onClick={handleDiscard} disabled={saving}>
               <RotateCcw className="w-4 h-4 mr-2" />
               Discard
             </Button>
-            <Button onClick={() => setHasChanges(false)}>
-              <Save className="w-4 h-4 mr-2" />
+            <Button onClick={handleSave} disabled={saving}>
+              {saving ? (
+                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+              ) : (
+                <Save className="w-4 h-4 mr-2" />
+              )}
               Save Changes
             </Button>
           </div>
@@ -104,8 +222,20 @@ export default function SettingsPage() {
               <Separator />
 
               <div className="space-y-4">
-                <h4 className="font-medium">Build Commands Override</h4>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <h4 className="font-medium">Build Commands</h4>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                  <div className="space-y-2">
+                    <Label htmlFor="installCommand">Install Command</Label>
+                    <Input
+                      id="installCommand"
+                      value={installCommand}
+                      onChange={(e) => {
+                        setInstallCommand(e.target.value);
+                        handleChange();
+                      }}
+                      className="font-mono"
+                    />
+                  </div>
                   <div className="space-y-2">
                     <Label htmlFor="buildCommand">Build Command</Label>
                     <Input
@@ -251,7 +381,12 @@ export default function SettingsPage() {
                     Permanently delete this project and all associated data
                   </p>
                 </div>
-                <Button variant="destructive">Delete Project</Button>
+                <Button variant="destructive" onClick={handleDelete} disabled={deleting}>
+                  {deleting ? (
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  ) : null}
+                  Delete Project
+                </Button>
               </div>
             </CardContent>
           </Card>

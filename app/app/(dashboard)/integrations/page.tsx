@@ -186,10 +186,53 @@ export default function IntegrationsPage() {
     }
   };
 
+  // Normalize Reddit URL - auto-add /comments/ if needed
+  const normalizeUrl = (url: string): string => {
+    let normalized = url.trim().split('?')[0].replace(/\/+$/, '');
+    normalized = normalized.replace(/^https?:\/\/(old\.|www\.|new\.)?reddit\.com/, 'https://reddit.com');
+    
+    // If URL already has /comments/, return as-is
+    if (normalized.includes('/comments/')) {
+      return normalized;
+    }
+    
+    // Handle share links: /r/subreddit/s/postId
+    const shareMatch = normalized.match(/\/r\/([^/]+)\/s\/([a-zA-Z0-9]+)/);
+    if (shareMatch) {
+      const [, subreddit, postId] = shareMatch;
+      return `https://reddit.com/r/${subreddit}/comments/${postId}`;
+    }
+    
+    // Handle direct post URLs: /r/subreddit/postId
+    const directMatch = normalized.match(/\/r\/([^/]+)\/([a-zA-Z0-9]{5,10})$/);
+    if (directMatch) {
+      const [, subreddit, postId] = directMatch;
+      return `https://reddit.com/r/${subreddit}/comments/${postId}`;
+    }
+    
+    return normalized;
+  };
+
+  // Validate Reddit URL
+  const isValidUrl = (url: string): boolean => {
+    if (!url.includes('reddit.com')) return false;
+    const hasComments = url.includes('/comments/');
+    const hasSubredditPost = /\/r\/[^/]+\/[a-zA-Z0-9]+/.test(url);
+    const hasShareLink = /\/r\/[^/]+\/s\/[a-zA-Z0-9]+/.test(url);
+    return hasComments || hasSubredditPost || hasShareLink;
+  };
+
   // Add thread URL
   const addThreadUrl = async () => {
-    if (!newThreadUrl.trim() || !newThreadUrl.includes('reddit.com')) return;
-    const urls = [...(redditSources?.threadUrls || []), newThreadUrl.trim()];
+    if (!newThreadUrl.trim() || !isValidUrl(newThreadUrl.trim())) {
+      if (newThreadUrl.trim() && !isValidUrl(newThreadUrl.trim())) {
+        alert('Please enter a valid Reddit post URL (e.g., https://reddit.com/r/subreddit/comments/abc123 or https://reddit.com/r/subreddit/abc123)');
+      }
+      return;
+    }
+    // Normalize the URL before saving
+    const normalizedUrl = normalizeUrl(newThreadUrl.trim());
+    const urls = [...(redditSources?.threadUrls || []), normalizedUrl];
     await saveRedditSources({ threadUrls: urls });
     setNewThreadUrl("");
   };
@@ -480,7 +523,7 @@ export default function IntegrationsPage() {
                     </div>
                     <div className="flex items-center gap-2">
                       <Input
-                        placeholder="https://reddit.com/r/webdev/comments/..."
+                        placeholder="Paste any Reddit post URL..."
                         value={newThreadUrl}
                         onChange={(e) => setNewThreadUrl(e.target.value)}
                         onKeyDown={(e) => e.key === 'Enter' && addThreadUrl()}
