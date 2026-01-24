@@ -149,7 +149,7 @@ CREATE TABLE IF NOT EXISTS build_jobs (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
   cluster_id UUID NOT NULL REFERENCES clusters(id) ON DELETE CASCADE,
-  status TEXT DEFAULT 'queued' CHECK (status IN ('queued', 'building', 'failed', 'pr-opened', 'cancelled')),
+  status TEXT DEFAULT 'queued' CHECK (status IN ('queued', 'sandboxing', 'planning', 'coding', 'verifying', 'pushing', 'pr_opened', 'failed', 'cancelled')),
   branch_name TEXT,
   pr_number INTEGER,
   pr_url TEXT,

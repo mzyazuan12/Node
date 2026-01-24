@@ -220,6 +220,7 @@ export class SandboxRunner {
 
     /**
      * Commit changes
+     * Uses a temp file for the commit message to avoid shell escaping issues
      */
     async commit(message: string): Promise<void> {
         this.onLog('Committing changes...', 'info');
@@ -230,10 +231,24 @@ export class SandboxRunner {
         await this.runCommand('git', ['config', 'user.email', 'node@example.com']);
         await this.runCommand('git', ['config', 'user.name', 'Node Bot']);
 
-        const result = await this.runCommand('git', ['commit', '-m', message]);
+        // Write commit message to a temp file to avoid shell escaping issues
+        // This handles newlines, quotes, and special characters safely
+        const commitMsgPath = path.join(this.workspaceDir, '.git', 'COMMIT_MSG_TEMP');
+        await fs.writeFile(commitMsgPath, message, 'utf-8');
 
-        if (!result.success && !result.stderr.includes('nothing to commit')) {
-            throw new Error(`Commit failed: ${result.stderr}`);
+        try {
+            const result = await this.runCommand('git', ['commit', '-F', commitMsgPath]);
+
+            if (!result.success && !result.stderr.includes('nothing to commit')) {
+                throw new Error(`Commit failed: ${result.stderr}`);
+            }
+        } finally {
+            // Clean up temp file
+            try {
+                await fs.unlink(commitMsgPath);
+            } catch {
+                // Ignore cleanup errors
+            }
         }
     }
 

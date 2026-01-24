@@ -125,9 +125,54 @@ export class OpenRouterClient {
             const data = JSON.parse(jsonContent) as T;
             return { data, usage: result.usage };
         } catch (error) {
-            console.error('[OpenRouter] Failed to parse JSON response:', result.content);
+            // Check for truncation indicators
+            const isTruncated = this.detectTruncation(result.content, options.maxTokens, result.usage.completion);
+            
+            if (isTruncated) {
+                console.error('[OpenRouter] Response was truncated (hit max tokens limit)');
+                console.error(`[OpenRouter] Used ${result.usage.completion} completion tokens, max was ${options.maxTokens || 4096}`);
+                throw new Error('LLM response was truncated - try with fewer files or simpler changes');
+            }
+
+            console.error('[OpenRouter] Failed to parse JSON response:', result.content.slice(0, 500) + '...');
             throw new Error('Failed to parse LLM response as JSON');
         }
+    }
+
+    /**
+     * Detect if a response was likely truncated
+     */
+    private detectTruncation(content: string, maxTokens?: number, completionTokens?: number): boolean {
+        // Check if we hit the exact token limit
+        if (maxTokens && completionTokens && completionTokens >= maxTokens - 10) {
+            return true;
+        }
+
+        // Check for incomplete JSON patterns
+        const trimmed = content.trim();
+        
+        // JSON should end with } or ] (after stripping markdown)
+        let jsonEnd = trimmed;
+        if (jsonEnd.endsWith('```')) {
+            jsonEnd = jsonEnd.slice(0, -3).trim();
+        }
+        
+        // If it doesn't end with a proper JSON terminator, likely truncated
+        if (!jsonEnd.endsWith('}') && !jsonEnd.endsWith(']')) {
+            return true;
+        }
+
+        // Count braces to check for balance
+        const openBraces = (content.match(/{/g) || []).length;
+        const closeBraces = (content.match(/}/g) || []).length;
+        const openBrackets = (content.match(/\[/g) || []).length;
+        const closeBrackets = (content.match(/\]/g) || []).length;
+
+        if (openBraces > closeBraces || openBrackets > closeBrackets) {
+            return true;
+        }
+
+        return false;
     }
 
     /**
