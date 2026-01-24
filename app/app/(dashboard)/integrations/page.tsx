@@ -11,24 +11,17 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
-  DialogFooter,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { cn } from "@/lib/utils";
 import { useProjects } from "@/lib/contexts/project-context";
 import {
   Github,
   Radio,
   CheckCircle2,
   Settings,
-  ExternalLink,
-  RefreshCw,
-  Unplug,
   Plus,
   Loader2,
   Link as LinkIcon,
-  Trash2,
   Play,
   X,
 } from "lucide-react";
@@ -68,7 +61,6 @@ export default function IntegrationsPage() {
   const [status, setStatus] = useState<IntegrationsStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [githubDialogOpen, setGithubDialogOpen] = useState(false);
-  const [redditDialogOpen, setRedditDialogOpen] = useState(false);
   const [repos, setRepos] = useState<GitHubRepo[]>([]);
   const [reposLoading, setReposLoading] = useState(false);
   const [redditSources, setRedditSources] = useState<RedditSource | null>(null);
@@ -79,7 +71,7 @@ export default function IntegrationsPage() {
   const [ingesting, setIngesting] = useState(false);
   const [ingestingUrl, setIngestingUrl] = useState<string | null>(null);
 
-  const { selectedProjectId, selectedProject, refreshProjects } = useProjects();
+  const { selectedProjectId, refreshProjects } = useProjects();
 
   // Fetch integration status
   const fetchStatus = async () => {
@@ -221,11 +213,15 @@ export default function IntegrationsPage() {
           projectId: selectedProjectId,
           url: url,
           maxComments: 100,
+          runClustering: true,
         }),
       });
       const result = await response.json();
       if (result.success) {
-        alert(`Ingested ${result.data.postsIngested} post and ${result.data.commentsIngested} comments!`);
+        const clustersMsg = result.data.clustersGenerated > 0 
+          ? ` Generated ${result.data.clustersGenerated} cluster(s).` 
+          : '';
+        alert(`Ingested ${result.data.postsIngested} post and ${result.data.commentsIngested} comments!${clustersMsg}`);
       } else {
         alert(`Failed to ingest: ${result.error}`);
       }
@@ -272,11 +268,15 @@ export default function IntegrationsPage() {
     try {
       const response = await fetch('/api/github/connect');
       const result = await response.json();
-      if (result.success && result.data.authUrl) {
+      if (result.success && result.data?.authUrl) {
         window.location.href = result.data.authUrl;
+      } else {
+        console.error('Failed to get GitHub auth URL:', result.error);
+        alert('Failed to connect to GitHub. Please try again.');
       }
     } catch (error) {
       console.error('Failed to start GitHub OAuth:', error);
+      alert('Failed to connect to GitHub. Please try again.');
     }
   };
 
