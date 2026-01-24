@@ -1,0 +1,261 @@
+// ============================================
+// API Client Hooks for Data Fetching
+// ============================================
+
+import { useState, useEffect, useCallback } from 'react';
+import {
+    Project,
+    Cluster,
+    BuildJob,
+    BuildLog,
+    GitHubRepo,
+    RedditSource,
+    ClusterDetail,
+    ApiResponse,
+    PaginatedResponse,
+} from './types';
+
+// ---------- Generic Fetch Hook ----------
+function useFetch<T>(url: string, options?: RequestInit) {
+    const [data, setData] = useState<T | null>(null);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
+
+    const fetchData = useCallback(async () => {
+        try {
+            setLoading(true);
+            setError(null);
+            const response = await fetch(url, options);
+            const result = await response.json();
+
+            if (!result.success) {
+                throw new Error(result.error || 'Request failed');
+            }
+
+            setData(result.data);
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'An error occurred');
+        } finally {
+            setLoading(false);
+        }
+    }, [url, options]);
+
+    useEffect(() => {
+        fetchData();
+    }, [fetchData]);
+
+    return { data, loading, error, refetch: fetchData };
+}
+
+// ---------- Projects ----------
+export function useProjects() {
+    return useFetch<Project[]>('/api/projects');
+}
+
+export async function createProject(input: { name: string; githubRepoUrl?: string }) {
+    const response = await fetch('/api/projects', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(input),
+    });
+    return response.json() as Promise<ApiResponse<Project>>;
+}
+
+// ---------- Clusters ----------
+export function useClusters(projectId?: string, filters?: {
+    type?: string;
+    status?: string;
+    minSeverity?: number;
+    maxSeverity?: number;
+    sortBy?: string;
+    sortOrder?: string;
+}) {
+    const params = new URLSearchParams();
+    if (projectId) params.set('projectId', projectId);
+    if (filters?.type) params.set('type', filters.type);
+    if (filters?.status) params.set('status', filters.status);
+    if (filters?.minSeverity) params.set('minSeverity', String(filters.minSeverity));
+    if (filters?.maxSeverity) params.set('maxSeverity', String(filters.maxSeverity));
+    if (filters?.sortBy) params.set('sortBy', filters.sortBy);
+    if (filters?.sortOrder) params.set('sortOrder', filters.sortOrder);
+
+    const url = `/api/clusters?${params.toString()}`;
+
+    const [data, setData] = useState<Cluster[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
+
+    const fetchData = useCallback(async () => {
+        try {
+            setLoading(true);
+            setError(null);
+            const response = await fetch(url);
+            const result: PaginatedResponse<Cluster> = await response.json();
+
+            if (!result.success) {
+                throw new Error('Failed to fetch clusters');
+            }
+
+            setData(result.data);
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'An error occurred');
+        } finally {
+            setLoading(false);
+        }
+    }, [url]);
+
+    useEffect(() => {
+        fetchData();
+    }, [fetchData]);
+
+    return { data, loading, error, refetch: fetchData };
+}
+
+export function useCluster(clusterId: string) {
+    return useFetch<ClusterDetail>(`/api/clusters/${clusterId}`);
+}
+
+// ---------- Build Jobs ----------
+export function useBuilds(projectId?: string, status?: string) {
+    const params = new URLSearchParams();
+    if (projectId) params.set('projectId', projectId);
+    if (status) params.set('status', status);
+
+    const url = `/api/build?${params.toString()}`;
+
+    const [data, setData] = useState<BuildJob[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
+
+    const fetchData = useCallback(async () => {
+        try {
+            setLoading(true);
+            setError(null);
+            const response = await fetch(url);
+            const result: PaginatedResponse<BuildJob> = await response.json();
+
+            if (!result.success) {
+                throw new Error('Failed to fetch builds');
+            }
+
+            setData(result.data);
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'An error occurred');
+        } finally {
+            setLoading(false);
+        }
+    }, [url]);
+
+    useEffect(() => {
+        fetchData();
+    }, [fetchData]);
+
+    return { data, loading, error, refetch: fetchData };
+}
+
+export function useBuild(buildId: string) {
+    return useFetch<BuildJob>(`/api/build/${buildId}`);
+}
+
+export async function startBuild(projectId: string, clusterId: string) {
+    const response = await fetch('/api/build', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ projectId, clusterId }),
+    });
+    return response.json() as Promise<ApiResponse<BuildJob>>;
+}
+
+export async function cancelBuild(buildId: string) {
+    const response = await fetch(`/api/build/${buildId}`, {
+        method: 'DELETE',
+    });
+    return response.json() as Promise<ApiResponse<void>>;
+}
+
+// ---------- Build Logs ----------
+export function useBuildLogs(buildId: string, polling = false) {
+    const [logs, setLogs] = useState<BuildLog[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
+
+    useEffect(() => {
+        let isMounted = true;
+        let timeoutId: NodeJS.Timeout;
+
+        const fetchLogs = async () => {
+            try {
+                const response = await fetch(`/api/build/${buildId}/logs`);
+                const result = await response.json();
+
+                if (!result.success) {
+                    throw new Error(result.error || 'Failed to fetch logs');
+                }
+
+                if (isMounted) {
+                    setLogs(result.data.logs);
+                    setLoading(false);
+
+                    // Poll if build is still in progress
+                    if (polling && result.data.hasMore) {
+                        timeoutId = setTimeout(fetchLogs, 2000);
+                    }
+                }
+            } catch (err) {
+                if (isMounted) {
+                    setError(err instanceof Error ? err.message : 'An error occurred');
+                    setLoading(false);
+                }
+            }
+        };
+
+        fetchLogs();
+
+        return () => {
+            isMounted = false;
+            if (timeoutId) clearTimeout(timeoutId);
+        };
+    }, [buildId, polling]);
+
+    return { logs, loading, error };
+}
+
+// ---------- GitHub ----------
+export function useGitHubRepos() {
+    return useFetch<GitHubRepo[]>('/api/github/repos');
+}
+
+export async function connectGitHub() {
+    const response = await fetch('/api/github/connect', {
+        method: 'POST',
+    });
+    return response.json() as Promise<ApiResponse<{ redirectUrl: string }>>;
+}
+
+// ---------- Reddit Sources ----------
+export function useRedditSources(projectId: string) {
+    return useFetch<RedditSource>(`/api/reddit/sources?projectId=${projectId}`);
+}
+
+export async function saveRedditSources(
+    projectId: string,
+    subreddits: string[],
+    keywords: string[]
+) {
+    const response = await fetch('/api/reddit/sources', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ projectId, subreddits, keywords }),
+    });
+    return response.json() as Promise<ApiResponse<RedditSource>>;
+}
+
+// ---------- Issues ----------
+export async function createIssue(clusterId: string, projectId: string) {
+    const response = await fetch('/api/issue/create', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ clusterId, projectId }),
+    });
+    return response.json();
+}
