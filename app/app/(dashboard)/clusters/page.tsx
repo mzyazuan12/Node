@@ -31,7 +31,6 @@ import {
   Hammer,
   RefreshCw,
   Layers,
-  Plug,
 } from "lucide-react";
 import { Cluster } from "@/lib/types";
 
@@ -45,7 +44,7 @@ export default function ClustersPage() {
   const [severityRange, setSeverityRange] = useState([0, 10]);
   const [showFilters, setShowFilters] = useState(false);
 
-  const { selectedProjectId, selectedProject, projects, loading: projectsLoading } = useProjects();
+  const { selectedProjectId } = useProjects();
 
   const fetchClusters = useCallback(async () => {
     if (!selectedProjectId) {

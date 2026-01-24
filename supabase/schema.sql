@@ -66,9 +66,10 @@ CREATE INDEX idx_projects_user_id ON projects(user_id);
 -- ============================================
 CREATE TABLE IF NOT EXISTS reddit_sources (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE UNIQUE,
   subreddits TEXT[] DEFAULT '{}',
   keywords TEXT[] DEFAULT '{}',
+  thread_urls TEXT[] DEFAULT '{}',
   last_synced_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW()
@@ -82,21 +83,27 @@ CREATE INDEX idx_reddit_sources_project_id ON reddit_sources(project_id);
 CREATE TABLE IF NOT EXISTS feedback_items (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-  reddit_id TEXT UNIQUE,
+  external_id TEXT NOT NULL,
+  source_type TEXT CHECK (source_type IN ('subreddit', 'thread_url')),
+  source_id TEXT,
   type TEXT CHECK (type IN ('post', 'comment')),
+  parent_external_id TEXT,
   subreddit TEXT,
   title TEXT,
   body TEXT,
   author TEXT,
   url TEXT,
-  upvotes INTEGER DEFAULT 0,
-  comments_count INTEGER DEFAULT 0,
+  score INTEGER DEFAULT 0,
+  num_comments INTEGER DEFAULT 0,
   created_utc TIMESTAMPTZ,
-  fetched_at TIMESTAMPTZ DEFAULT NOW()
+  fetched_at TIMESTAMPTZ DEFAULT NOW(),
+  raw_json JSONB,
+  UNIQUE(project_id, external_id)
 );
 
 CREATE INDEX idx_feedback_items_project_id ON feedback_items(project_id);
-CREATE INDEX idx_feedback_items_reddit_id ON feedback_items(reddit_id);
+CREATE INDEX idx_feedback_items_external_id ON feedback_items(external_id);
+CREATE INDEX idx_feedback_items_source ON feedback_items(source_type, source_id);
 
 -- ============================================
 -- 5. CLUSTERS TABLE

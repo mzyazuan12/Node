@@ -1,17 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ingestThreadUrl } from '@/lib/sync/sync-service';
+import { clusterProject } from '@/lib/supabase/clusters';
 import { ApiResponse } from '@/lib/types';
 
 interface IngestResult {
     postsIngested: number;
     commentsIngested: number;
+    clustersGenerated: number;
 }
 
 // POST /api/reddit/ingest-url - Ingest a single Reddit thread URL
 export async function POST(request: NextRequest) {
     try {
         const body = await request.json();
-        const { projectId, url, maxComments } = body;
+        const { projectId, url, maxComments, runClustering = true } = body;
 
         // Validate required fields
         if (!projectId) {
@@ -49,11 +51,26 @@ export async function POST(request: NextRequest) {
             );
         }
 
+        // Run clustering after successful ingestion
+        let clustersGenerated = 0;
+        if (runClustering) {
+            try {
+                console.log(`[API] Running clustering for project: ${projectId}`);
+                const clusters = await clusterProject(projectId);
+                clustersGenerated = clusters.length;
+                console.log(`[API] Generated ${clustersGenerated} clusters`);
+            } catch (clusterError) {
+                console.error('[API] Clustering error:', clusterError);
+                // Don't fail the request if clustering fails
+            }
+        }
+
         const response: ApiResponse<IngestResult> = {
             success: true,
             data: {
                 postsIngested: result.postsIngested,
                 commentsIngested: result.commentsIngested,
+                clustersGenerated,
             },
         };
 

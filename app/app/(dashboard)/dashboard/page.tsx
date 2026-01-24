@@ -47,7 +47,7 @@ export default function DashboardPage() {
   const [clusters, setClusters] = useState<Cluster[]>([]);
   const [stats, setStats] = useState<ClusterStats | null>(null);
   const [loading, setLoading] = useState(true);
-  const [syncing, setSyncing] = useState(false);
+  const [syncing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const { selectedProjectId, selectedProject, projects, loading: projectsLoading } = useProjects();
