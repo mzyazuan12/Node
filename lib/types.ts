@@ -106,7 +106,7 @@ export interface ClusterDetail extends Cluster {
 }
 
 // ---------- Build Jobs ----------
-export type BuildStatus = 'queued' | 'building' | 'failed' | 'pr-opened';
+export type BuildStatus = 'queued' | 'sandboxing' | 'planning' | 'coding' | 'verifying' | 'pushing' | 'building' | 'failed' | 'pr-opened' | 'pr_opened' | 'cancelled';
 
 export interface BuildJob {
   id: string;
