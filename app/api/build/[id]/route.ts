@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getBuildById } from '@/lib/mock-data';
+import { createClient } from '@/lib/supabase/server';
+import { getBuildJob, updateBuildStatus, addBuildLog, calculateDuration } from '@/lib/supabase/build-jobs';
 import { ApiResponse, BuildJob } from '@/lib/types';
 
 interface RouteParams {
@@ -11,14 +12,17 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     try {
         const { id } = await params;
 
-        // TODO: Phase 3 - Replace with Supabase query
-        // const { data: build, error } = await supabase
-        //   .from('build_jobs')
-        //   .select('*, clusters(title, type)')
-        //   .eq('id', id)
-        //   .single();
+        const supabase = await createClient();
+        const { data: { user } } = await supabase.auth.getUser();
 
-        const build = getBuildById(id);
+        if (!user) {
+            return NextResponse.json(
+                { success: false, error: 'Unauthorized' },
+                { status: 401 }
+            );
+        }
+
+        const build = await getBuildJob(id);
 
         if (!build) {
             return NextResponse.json(
@@ -27,13 +31,20 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
             );
         }
 
+        // Add duration calculation
+        const buildWithDuration: BuildJob = {
+            ...build,
+            duration: calculateDuration(build.startedAt, build.completedAt),
+        };
+
         const response: ApiResponse<BuildJob> = {
             success: true,
-            data: build,
+            data: buildWithDuration,
         };
 
         return NextResponse.json(response);
     } catch (error) {
+        console.error('[Build API] GET by ID error:', error);
         return NextResponse.json(
             { success: false, error: 'Failed to fetch build job' },
             { status: 500 }
@@ -46,7 +57,17 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
     try {
         const { id } = await params;
 
-        const build = getBuildById(id);
+        const supabase = await createClient();
+        const { data: { user } } = await supabase.auth.getUser();
+
+        if (!user) {
+            return NextResponse.json(
+                { success: false, error: 'Unauthorized' },
+                { status: 401 }
+            );
+        }
+
+        const build = await getBuildJob(id);
 
         if (!build) {
             return NextResponse.json(
@@ -55,26 +76,22 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
             );
         }
 
-        if (build.status !== 'queued' && build.status !== 'building') {
+        // Only allow cancelling queued or in-progress builds
+        const cancellableStatuses = ['queued', 'sandboxing', 'planning', 'coding', 'verifying', 'pushing'];
+        if (!cancellableStatuses.includes(build.status)) {
             return NextResponse.json(
-                { success: false, error: 'Can only cancel queued or building jobs' },
+                { success: false, error: 'Can only cancel active builds' },
                 { status: 400 }
             );
         }
 
-        // TODO: Phase 5 - Actually cancel the build runner
-        // await cancelBuildRunner(id);
-
-        // TODO: Phase 3 - Update status in Supabase
-        // await supabase
-        //   .from('build_jobs')
-        //   .update({ status: 'cancelled' })
-        //   .eq('id', id);
-
-        console.log(`[STUB] Cancelled build job: ${id}`);
+        // Update status to cancelled
+        await updateBuildStatus(id, 'cancelled');
+        await addBuildLog(id, 'Build cancelled by user', 'warning');
 
         return NextResponse.json({ success: true });
     } catch (error) {
+        console.error('[Build API] DELETE error:', error);
         return NextResponse.json(
             { success: false, error: 'Failed to cancel build job' },
             { status: 500 }

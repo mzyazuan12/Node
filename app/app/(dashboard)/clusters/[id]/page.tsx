@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useParams, useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -9,9 +10,12 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
+import { useCluster, startBuild, createIssue } from "@/lib/hooks";
 import {
   ArrowLeft,
   Bug,
+  Lightbulb,
+  Palette,
   MessageSquare,
   ThumbsUp,
   Clock,
@@ -21,101 +25,101 @@ import {
   Edit3,
   ExternalLink,
   Image,
-  AlertTriangle,
   CheckCircle2,
-  XCircle,
   Info,
+  Loader2,
 } from "lucide-react";
 
-const clusterData = {
-  id: "1",
-  title: "Dark mode doesn't persist after refresh",
-  type: "bug",
-  severity: 7.2,
-  status: "open",
-  summary:
-    "Users across multiple subreddits are reporting that the dark mode preference resets every time they refresh the page or revisit the application. This is causing frustration, especially for users who work in low-light environments.",
-  posts: [
-    {
-      id: "p1",
-      title: "Dark mode resets every time I refresh - super annoying",
-      author: "u/devuser123",
-      subreddit: "r/webdev",
-      upvotes: 89,
-      comments: 23,
-      time: "2h ago",
-      content:
-        "Every single time I open this app, I have to toggle dark mode on again. It's 2024, this should be basic functionality. Anyone else experiencing this?",
-    },
-    {
-      id: "p2",
-      title: "Theme preference not saved",
-      author: "u/nightcoder",
-      subreddit: "r/reactjs",
-      upvotes: 45,
-      comments: 12,
-      time: "5h ago",
-      content:
-        "The theme setting doesn't persist. Checked localStorage and nothing is being saved. This is a regression from the last update.",
-    },
-    {
-      id: "p3",
-      title: "Dark mode bug still not fixed?",
-      author: "u/accessibility_matters",
-      subreddit: "r/webdev",
-      upvotes: 67,
-      comments: 8,
-      time: "1d ago",
-      content:
-        "Reported this weeks ago. The dark mode preference still doesn't save. This is an accessibility issue for people with light sensitivity.",
-    },
-  ],
-  topComments: [
-    {
-      id: "c1",
-      author: "u/senior_dev",
-      content:
-        "This is likely a localStorage issue. They're probably not setting the key properly or it's getting cleared on navigation.",
-      upvotes: 34,
-    },
-    {
-      id: "c2",
-      author: "u/ux_expert",
-      content:
-        "This should be a P0 bug. Users having to reconfigure preferences every session is terrible UX.",
-      upvotes: 28,
-    },
-    {
-      id: "c3",
-      author: "u/frontend_ninja",
-      content:
-        "I looked at their code - they're using useState without useEffect to restore the saved preference. Easy fix.",
-      upvotes: 45,
-    },
-  ],
-  reproSteps: [
-    "Open the application",
-    "Toggle dark mode ON using the theme switch",
-    "Refresh the page (Cmd/Ctrl + R)",
-    "Observe: Theme resets to light mode",
-  ],
-  acceptanceCriteria: [
-    "Dark mode preference persists after page refresh",
-    "Preference survives browser close/reopen",
-    "Theme is applied before first paint (no flash)",
-    "Works across all browsers (Chrome, Firefox, Safari)",
-  ],
-  severityBreakdown: {
-    impact: 8.0,
-    frequency: 7.5,
-    workaround: 6.0,
-    userSentiment: 7.5,
-  },
+const typeIcons = {
+  bug: Bug,
+  feature: Lightbulb,
+  ux: Palette,
+};
+
+const typeColors = {
+  bug: "bg-red-500/10 text-red-400",
+  feature: "bg-blue-500/10 text-blue-400",
+  ux: "bg-purple-500/10 text-purple-400",
 };
 
 export default function ClusterDetailPage() {
+  const params = useParams();
+  const router = useRouter();
+  const clusterId = params.id as string;
+
+  const { data: cluster, loading, error } = useCluster(clusterId);
   const [isEditing, setIsEditing] = useState(false);
-  const [summary, setSummary] = useState(clusterData.summary);
+  const [summary, setSummary] = useState("");
+  const [isBuilding, setIsBuilding] = useState(false);
+  const [isCreatingIssue, setIsCreatingIssue] = useState(false);
+
+  // Update summary when cluster loads
+  if (cluster && summary === "") {
+    setSummary(cluster.summary);
+  }
+
+  const handleBuildPR = async () => {
+    if (!cluster) return;
+
+    setIsBuilding(true);
+    try {
+      const result = await startBuild(cluster.projectId, cluster.id);
+      if (result.success && result.data) {
+        // Navigate to the build page
+        router.push(`/app/builds/${result.data.id}`);
+      } else {
+        alert(result.error || 'Failed to start build');
+      }
+    } catch (err) {
+      console.error('Build error:', err);
+      alert('Failed to start build');
+    } finally {
+      setIsBuilding(false);
+    }
+  };
+
+  const handleCreateIssue = async () => {
+    if (!cluster) return;
+
+    setIsCreatingIssue(true);
+    try {
+      const result = await createIssue(cluster.id, cluster.projectId);
+      if (result.success) {
+        alert('GitHub issue created successfully!');
+      } else {
+        alert(result.error || 'Failed to create issue');
+      }
+    } catch (err) {
+      console.error('Issue error:', err);
+      alert('Failed to create issue');
+    } finally {
+      setIsCreatingIssue(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="p-6 lg:p-8 flex items-center justify-center min-h-[400px]">
+        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  if (error || !cluster) {
+    return (
+      <div className="p-6 lg:p-8">
+        <Card className="p-8 text-center">
+          <p className="text-red-400 mb-4">Failed to load cluster: {error || 'Not found'}</p>
+          <Link href="/app/clusters">
+            <Button>Back to Clusters</Button>
+          </Link>
+        </Card>
+      </div>
+    );
+  }
+
+  const TypeIcon = typeIcons[cluster.type] || Bug;
+  const typeColor = typeColors[cluster.type] || typeColors.bug;
 
   return (
     <div className="p-6 lg:p-8">
@@ -133,26 +137,22 @@ export default function ClusterDetailPage() {
             <div
               className={cn(
                 "w-14 h-14 rounded-xl flex items-center justify-center flex-shrink-0",
-                clusterData.type === "bug"
-                  ? "bg-red-500/10 text-red-400"
-                  : clusterData.type === "feature"
-                  ? "bg-blue-500/10 text-blue-400"
-                  : "bg-purple-500/10 text-purple-400"
+                typeColor
               )}
             >
-              <Bug className="w-7 h-7" />
+              <TypeIcon className="w-7 h-7" />
             </div>
             <div>
-              <h1 className="text-2xl font-bold">{clusterData.title}</h1>
+              <h1 className="text-2xl font-bold">{cluster.title}</h1>
               <div className="flex flex-wrap items-center gap-3 mt-2">
-                <Badge variant="bug">{clusterData.type}</Badge>
+                <Badge variant={cluster.type as "bug" | "feature" | "ux"}>{cluster.type}</Badge>
                 <span className="text-sm text-muted-foreground flex items-center gap-1">
                   <MessageSquare className="w-3.5 h-3.5" />
-                  {clusterData.posts.length} posts
+                  {cluster.posts} posts
                 </span>
                 <span className="text-sm text-muted-foreground flex items-center gap-1">
                   <Clock className="w-3.5 h-3.5" />
-                  2h ago
+                  {cluster.time}
                 </span>
               </div>
             </div>
@@ -161,14 +161,14 @@ export default function ClusterDetailPage() {
           <div
             className={cn(
               "px-6 py-3 rounded-xl text-2xl font-bold",
-              clusterData.severity >= 7
+              cluster.severity >= 7
                 ? "bg-severity-critical/20 text-severity-critical"
-                : clusterData.severity >= 5
-                ? "bg-severity-medium/20 text-severity-medium"
-                : "bg-severity-low/20 text-severity-low"
+                : cluster.severity >= 5
+                  ? "bg-severity-medium/20 text-severity-medium"
+                  : "bg-severity-low/20 text-severity-low"
             )}
           >
-            {clusterData.severity}
+            {cluster.severity}
           </div>
         </div>
       </div>
@@ -211,13 +211,13 @@ export default function ClusterDetailPage() {
                     value="posts"
                     className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent"
                   >
-                    Posts ({clusterData.posts.length})
+                    Posts ({cluster.feedbackItems?.filter(f => f.type === 'post').length || 0})
                   </TabsTrigger>
                   <TabsTrigger
                     value="comments"
                     className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent"
                   >
-                    Top Comments ({clusterData.topComments.length})
+                    Top Comments ({cluster.topComments?.length || 0})
                   </TabsTrigger>
                   <TabsTrigger
                     value="screenshots"
@@ -228,7 +228,7 @@ export default function ClusterDetailPage() {
                 </TabsList>
 
                 <TabsContent value="posts" className="p-4 space-y-4">
-                  {clusterData.posts.map((post, i) => (
+                  {cluster.feedbackItems?.filter(f => f.type === 'post').map((post, i) => (
                     <motion.div
                       key={post.id}
                       initial={{ opacity: 0, y: 10 }}
@@ -238,21 +238,23 @@ export default function ClusterDetailPage() {
                     >
                       <div className="flex items-start justify-between gap-4">
                         <div>
-                          <h4 className="font-medium">{post.title}</h4>
+                          <h4 className="font-medium">{post.title || 'Untitled'}</h4>
                           <div className="flex items-center gap-2 text-sm text-muted-foreground mt-1">
                             <span>{post.author}</span>
                             <span>•</span>
-                            <span className="text-orange-400">{post.subreddit}</span>
-                            <span>•</span>
-                            <span>{post.time}</span>
+                            <span className="text-orange-400">r/{post.subreddit}</span>
                           </div>
                         </div>
-                        <Button variant="ghost" size="icon">
-                          <ExternalLink className="w-4 h-4" />
-                        </Button>
+                        {post.url && (
+                          <a href={post.url} target="_blank" rel="noopener noreferrer">
+                            <Button variant="ghost" size="icon">
+                              <ExternalLink className="w-4 h-4" />
+                            </Button>
+                          </a>
+                        )}
                       </div>
                       <p className="text-sm text-muted-foreground mt-3 line-clamp-2">
-                        {post.content}
+                        {post.body}
                       </p>
                       <div className="flex items-center gap-4 mt-3 text-sm text-muted-foreground">
                         <span className="flex items-center gap-1">
@@ -261,15 +263,20 @@ export default function ClusterDetailPage() {
                         </span>
                         <span className="flex items-center gap-1">
                           <MessageSquare className="w-3.5 h-3.5" />
-                          {post.comments}
+                          {post.commentsCount}
                         </span>
                       </div>
                     </motion.div>
                   ))}
+                  {(!cluster.feedbackItems || cluster.feedbackItems.filter(f => f.type === 'post').length === 0) && (
+                    <div className="text-center py-8 text-muted-foreground">
+                      No posts found
+                    </div>
+                  )}
                 </TabsContent>
 
                 <TabsContent value="comments" className="p-4 space-y-4">
-                  {clusterData.topComments.map((comment, i) => (
+                  {cluster.topComments?.map((comment, i) => (
                     <motion.div
                       key={comment.id}
                       initial={{ opacity: 0, y: 10 }}
@@ -289,6 +296,11 @@ export default function ClusterDetailPage() {
                       </p>
                     </motion.div>
                   ))}
+                  {(!cluster.topComments || cluster.topComments.length === 0) && (
+                    <div className="text-center py-8 text-muted-foreground">
+                      No comments found
+                    </div>
+                  )}
                 </TabsContent>
 
                 <TabsContent value="screenshots" className="p-4">
@@ -311,7 +323,7 @@ export default function ClusterDetailPage() {
               </CardHeader>
               <CardContent>
                 <ol className="space-y-3">
-                  {clusterData.reproSteps.map((step, i) => (
+                  {cluster.reproSteps?.map((step, i) => (
                     <li key={i} className="flex items-start gap-3">
                       <span className="w-6 h-6 rounded-full bg-muted flex items-center justify-center text-sm font-medium flex-shrink-0">
                         {i + 1}
@@ -319,6 +331,9 @@ export default function ClusterDetailPage() {
                       <span className="text-sm text-muted-foreground">{step}</span>
                     </li>
                   ))}
+                  {(!cluster.reproSteps || cluster.reproSteps.length === 0) && (
+                    <li className="text-sm text-muted-foreground">No repro steps provided</li>
+                  )}
                 </ol>
               </CardContent>
             </Card>
@@ -329,12 +344,15 @@ export default function ClusterDetailPage() {
               </CardHeader>
               <CardContent>
                 <ul className="space-y-3">
-                  {clusterData.acceptanceCriteria.map((criteria, i) => (
+                  {cluster.acceptanceCriteria?.map((criteria, i) => (
                     <li key={i} className="flex items-start gap-3">
                       <CheckCircle2 className="w-5 h-5 text-green-500 flex-shrink-0 mt-0.5" />
                       <span className="text-sm text-muted-foreground">{criteria}</span>
                     </li>
                   ))}
+                  {(!cluster.acceptanceCriteria || cluster.acceptanceCriteria.length === 0) && (
+                    <li className="text-sm text-muted-foreground">No acceptance criteria defined</li>
+                  )}
                 </ul>
               </CardContent>
             </Card>
@@ -347,12 +365,30 @@ export default function ClusterDetailPage() {
               <CardTitle className="text-lg">Actions</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              <Button className="w-full" size="lg">
-                <Hammer className="w-4 h-4 mr-2" />
-                Start Build Job
+              <Button
+                className="w-full"
+                size="lg"
+                onClick={handleBuildPR}
+                disabled={isBuilding}
+              >
+                {isBuilding ? (
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                ) : (
+                  <Hammer className="w-4 h-4 mr-2" />
+                )}
+                {isBuilding ? "Starting Build..." : "Build PR"}
               </Button>
-              <Button variant="outline" className="w-full">
-                <Github className="w-4 h-4 mr-2" />
+              <Button
+                variant="outline"
+                className="w-full"
+                onClick={handleCreateIssue}
+                disabled={isCreatingIssue}
+              >
+                {isCreatingIssue ? (
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                ) : (
+                  <Github className="w-4 h-4 mr-2" />
+                )}
                 Create GitHub Issue
               </Button>
               <Separator />
@@ -368,7 +404,7 @@ export default function ClusterDetailPage() {
               <CardTitle className="text-lg">Severity Breakdown</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              {Object.entries(clusterData.severityBreakdown).map(([key, value]) => (
+              {cluster.severityBreakdown && Object.entries(cluster.severityBreakdown).map(([key, value]) => (
                 <div key={key}>
                   <div className="flex items-center justify-between text-sm mb-1">
                     <span className="capitalize text-muted-foreground">
@@ -379,15 +415,15 @@ export default function ClusterDetailPage() {
                   <div className="h-2 bg-muted rounded-full overflow-hidden">
                     <motion.div
                       initial={{ width: 0 }}
-                      animate={{ width: `${value * 10}%` }}
+                      animate={{ width: `${(value as number) * 10}%` }}
                       transition={{ duration: 0.5, delay: 0.2 }}
                       className={cn(
                         "h-full rounded-full",
-                        value >= 7
+                        (value as number) >= 7
                           ? "bg-severity-critical"
-                          : value >= 5
-                          ? "bg-severity-medium"
-                          : "bg-severity-low"
+                          : (value as number) >= 5
+                            ? "bg-severity-medium"
+                            : "bg-severity-low"
                       )}
                     />
                   </div>
