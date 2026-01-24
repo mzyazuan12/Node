@@ -25,6 +25,7 @@ For TypeScript/JavaScript:
 
 /**
  * Generate code changes from a plan
+ * Uses high max tokens to prevent truncation of large files
  */
 export async function generateCode(
     plan: PlannerOutput,
@@ -39,9 +40,11 @@ export async function generateCode(
         { role: 'user', content: userPrompt },
     ];
 
+    // Use higher max tokens to prevent truncation of large code files
+    // Most models support 16k-32k output tokens
     const { data, usage } = await client.chatJSON<CoderOutput>(messages, {
         temperature: 0.1,
-        maxTokens: 8192,
+        maxTokens: 16384,
     });
 
     // Validate the output
@@ -156,7 +159,7 @@ Fix the issue with MINIMAL changes. Respond with JSON:
 
     const { data } = await client.chatJSON<CoderOutput>(messages, {
         temperature: 0.1,
-        maxTokens: 8192,
+        maxTokens: 16384,
     });
 
     if (!client.validateSchema<CoderOutput>(data, ['files', 'summary'])) {
