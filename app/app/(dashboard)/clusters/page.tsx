@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import { cn } from "@/lib/utils";
+import { useProjects } from "@/lib/contexts/project-context";
 import {
   Search,
   SlidersHorizontal,
@@ -30,6 +31,7 @@ import {
   Hammer,
   RefreshCw,
   Layers,
+  Plug,
 } from "lucide-react";
 import { Cluster } from "@/lib/types";
 
@@ -43,13 +45,21 @@ export default function ClustersPage() {
   const [severityRange, setSeverityRange] = useState([0, 10]);
   const [showFilters, setShowFilters] = useState(false);
 
+  const { selectedProjectId, selectedProject, projects, loading: projectsLoading } = useProjects();
+
   const fetchClusters = useCallback(async () => {
+    if (!selectedProjectId) {
+      setClusters([]);
+      setLoading(false);
+      return;
+    }
+
     try {
       setLoading(true);
 
       // Build query params
       const params = new URLSearchParams();
-      params.set('projectId', 'demo-project'); // Placeholder
+      params.set('projectId', selectedProjectId);
       if (typeFilter !== 'all') params.set('type', typeFilter);
       if (statusFilter !== 'all') params.set('status', statusFilter);
       params.set('sortBy', sortBy);
@@ -60,13 +70,16 @@ export default function ClustersPage() {
 
       if (result.success) {
         setClusters(result.data || []);
+      } else {
+        setClusters([]);
       }
     } catch (error) {
       console.error('Failed to fetch clusters:', error);
+      setClusters([]);
     } finally {
       setLoading(false);
     }
-  }, [typeFilter, statusFilter, sortBy]);
+  }, [selectedProjectId, typeFilter, statusFilter, sortBy]);
 
   useEffect(() => {
     fetchClusters();

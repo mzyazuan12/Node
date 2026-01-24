@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { createClient } from "@/lib/supabase/client";
+import { ProjectProvider, useProjects } from "@/lib/contexts/project-context";
 import type { User as SupabaseUser } from "@supabase/supabase-js";
 import {
   DropdownMenu,
@@ -38,6 +39,8 @@ import {
   Bell,
   Menu,
   X,
+  Plus,
+  Loader2,
 } from "lucide-react";
 
 const navItems = [
@@ -48,19 +51,14 @@ const navItems = [
   { href: "/app/settings", label: "Settings", icon: Settings },
 ];
 
-const projects = [
-  { id: "1", name: "my-saas-app", status: "active" },
-  { id: "2", name: "landing-page", status: "active" },
-  { id: "3", name: "mobile-app", status: "paused" },
-];
-
-export default function AppLayout({ children }: { children: React.ReactNode }) {
+function DashboardContent({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [selectedProject, setSelectedProject] = useState(projects[0].id);
   const [user, setUser] = useState<SupabaseUser | null>(null);
+
+  const { projects, selectedProjectId, setSelectedProjectId, loading: projectsLoading } = useProjects();
 
   useEffect(() => {
     const supabase = createClient();
@@ -172,26 +170,43 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               <Menu className="h-5 w-5" />
             </Button>
 
-            <Select value={selectedProject} onValueChange={setSelectedProject}>
-              <SelectTrigger className="w-[180px] bg-background">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {projects.map((project) => (
-                  <SelectItem key={project.id} value={project.id}>
-                    <div className="flex items-center gap-2">
-                      <div
-                        className={cn(
-                          "w-2 h-2 rounded-full",
-                          project.status === "active" ? "bg-green-500" : "bg-yellow-500"
-                        )}
-                      />
-                      {project.name}
-                    </div>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            {projectsLoading ? (
+              <div className="flex items-center gap-2 px-3 py-2 text-sm text-muted-foreground">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Loading projects...
+              </div>
+            ) : projects.length === 0 ? (
+              <Link href="/app/integrations">
+                <Button variant="outline" size="sm">
+                  <Plus className="h-4 w-4 mr-2" />
+                  Create Project
+                </Button>
+              </Link>
+            ) : (
+              <Select
+                value={selectedProjectId || undefined}
+                onValueChange={setSelectedProjectId}
+              >
+                <SelectTrigger className="w-[180px] bg-background">
+                  <SelectValue placeholder="Select project" />
+                </SelectTrigger>
+                <SelectContent>
+                  {projects.map((project) => (
+                    <SelectItem key={project.id} value={project.id}>
+                      <div className="flex items-center gap-2">
+                        <div
+                          className={cn(
+                            "w-2 h-2 rounded-full",
+                            project.status === "active" ? "bg-green-500" : "bg-yellow-500"
+                          )}
+                        />
+                        {project.name}
+                      </div>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
           </div>
 
           <div className="flex items-center gap-2">
@@ -299,5 +314,13 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         )}
       </AnimatePresence>
     </div>
+  );
+}
+
+export default function AppLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <ProjectProvider>
+      <DashboardContent>{children}</DashboardContent>
+    </ProjectProvider>
   );
 }

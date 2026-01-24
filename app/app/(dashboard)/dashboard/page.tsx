@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useProjects } from "@/lib/contexts/project-context";
 import {
   Layers,
   GitPullRequest,
@@ -19,6 +20,7 @@ import {
   Clock,
   RefreshCw,
   Loader2,
+  Plug,
 } from "lucide-react";
 import {
   AreaChart,
@@ -48,17 +50,22 @@ export default function DashboardPage() {
   const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const { selectedProjectId, selectedProject, projects, loading: projectsLoading } = useProjects();
+
   // Fetch clusters and stats
   const fetchData = async () => {
+    if (!selectedProjectId) {
+      setLoading(false);
+      setClusters([]);
+      setStats(null);
+      return;
+    }
+
     try {
       setLoading(true);
       setError(null);
 
-      // For now, use a placeholder project ID
-      // In production, this would come from user context
-      const projectId = "demo-project";
-
-      const response = await fetch(`/api/clusters?projectId=${projectId}&pageSize=10`);
+      const response = await fetch(`/api/clusters?projectId=${selectedProjectId}&pageSize=10`);
       const result = await response.json();
 
       if (result.success) {
@@ -77,18 +84,66 @@ export default function DashboardPage() {
             ux: clusterData.filter((c: Cluster) => c.type === 'ux').length,
           },
         });
+      } else {
+        // Handle API error gracefully - show empty state instead of error
+        setClusters([]);
+        setStats({
+          total: 0,
+          open: 0,
+          inProgress: 0,
+          resolved: 0,
+          byType: { bug: 0, feature: 0, ux: 0 },
+        });
       }
     } catch (err) {
       console.error('Failed to fetch data:', err);
-      setError('Failed to load dashboard data');
+      // Show empty state on error
+      setClusters([]);
+      setStats({
+        total: 0,
+        open: 0,
+        inProgress: 0,
+        resolved: 0,
+        byType: { bug: 0, feature: 0, ux: 0 },
+      });
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchData();
-  }, []);
+    if (!projectsLoading) {
+      fetchData();
+    }
+  }, [selectedProjectId, projectsLoading]);
+
+  // Show project creation prompt if no projects
+  if (!projectsLoading && projects.length === 0) {
+    return (
+      <div className="p-6 lg:p-8 space-y-8">
+        <div>
+          <h1 className="text-2xl font-bold">Dashboard</h1>
+          <p className="text-muted-foreground">Overview of your Reddit feedback pipeline</p>
+        </div>
+
+        <Card className="border-dashed">
+          <CardContent className="py-12 text-center">
+            <Plug className="w-12 h-12 mx-auto mb-4 text-muted-foreground" />
+            <h3 className="text-lg font-semibold mb-2">No Projects Yet</h3>
+            <p className="text-muted-foreground mb-4">
+              Connect your GitHub account and select a repository to get started.
+            </p>
+            <Link href="/app/integrations">
+              <Button>
+                <Sparkles className="w-4 h-4 mr-2" />
+                Set Up Integrations
+              </Button>
+            </Link>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
 
   // Generate chart data from clusters
   const severityData = clusters.length > 0
@@ -154,12 +209,14 @@ export default function DashboardPage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold">Dashboard</h1>
-          <p className="text-muted-foreground">Overview of your Reddit feedback pipeline</p>
+          <p className="text-muted-foreground">
+            {selectedProject ? `Project: ${selectedProject.name}` : 'Overview of your Reddit feedback pipeline'}
+          </p>
         </div>
         <Button
           variant="outline"
           onClick={fetchData}
-          disabled={loading || syncing}
+          disabled={loading || syncing || !selectedProjectId}
         >
           {loading ? (
             <Loader2 className="w-4 h-4 mr-2 animate-spin" />
@@ -176,13 +233,13 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {clusters.length === 0 && !loading && (
+      {clusters.length === 0 && !loading && selectedProjectId && (
         <Card className="border-dashed">
           <CardContent className="py-8 text-center">
             <Layers className="w-12 h-12 mx-auto mb-4 text-muted-foreground" />
             <h3 className="text-lg font-semibold mb-2">No clusters yet</h3>
             <p className="text-muted-foreground mb-4">
-              Ingest Reddit threads to see feedback clusters here.
+              Add Reddit thread URLs in the Integrations page to ingest feedback.
             </p>
             <Link href="/app/integrations">
               <Button>
@@ -215,12 +272,12 @@ export default function DashboardPage() {
               </CardContent>
               <div
                 className={`absolute bottom-0 left-0 right-0 h-1 bg-gradient-to-r ${card.color === "orange"
-                    ? "from-orange-500 to-red-500"
-                    : card.color === "blue"
-                      ? "from-blue-500 to-cyan-500"
-                      : card.color === "yellow"
-                        ? "from-yellow-500 to-orange-500"
-                        : "from-green-500 to-emerald-500"
+                  ? "from-orange-500 to-red-500"
+                  : card.color === "blue"
+                    ? "from-blue-500 to-cyan-500"
+                    : card.color === "yellow"
+                      ? "from-yellow-500 to-orange-500"
+                      : "from-green-500 to-emerald-500"
                   }`}
               />
             </Card>
@@ -341,7 +398,7 @@ export default function DashboardPage() {
             </div>
           ) : clusters.length === 0 ? (
             <div className="text-center py-8 text-muted-foreground">
-              No clusters found. Sync Reddit data to generate clusters.
+              No clusters found. Add Reddit threads in Integrations to generate clusters.
             </div>
           ) : (
             <div className="space-y-4">
@@ -357,10 +414,10 @@ export default function DashboardPage() {
                       <div className="flex items-center gap-4">
                         <div
                           className={`w-10 h-10 rounded-lg flex items-center justify-center ${cluster.type === "bug"
-                              ? "bg-red-500/10 text-red-400"
-                              : cluster.type === "feature"
-                                ? "bg-blue-500/10 text-blue-400"
-                                : "bg-purple-500/10 text-purple-400"
+                            ? "bg-red-500/10 text-red-400"
+                            : cluster.type === "feature"
+                              ? "bg-blue-500/10 text-blue-400"
+                              : "bg-purple-500/10 text-purple-400"
                             }`}
                         >
                           {cluster.type === "bug" ? (
@@ -399,10 +456,10 @@ export default function DashboardPage() {
                         </Badge>
                         <div
                           className={`px-3 py-1 rounded-full text-sm font-medium ${cluster.severity >= 7
-                              ? "bg-severity-critical/20 text-severity-critical"
-                              : cluster.severity >= 5
-                                ? "bg-severity-medium/20 text-severity-medium"
-                                : "bg-severity-low/20 text-severity-low"
+                            ? "bg-severity-critical/20 text-severity-critical"
+                            : cluster.severity >= 5
+                              ? "bg-severity-medium/20 text-severity-medium"
+                              : "bg-severity-low/20 text-severity-low"
                             }`}
                         >
                           {cluster.severity}
