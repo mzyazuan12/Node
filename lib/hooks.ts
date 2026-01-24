@@ -259,3 +259,54 @@ export async function createIssue(clusterId: string, projectId: string) {
     });
     return response.json();
 }
+
+// ---------- Reddit Sync ----------
+export async function syncReddit(
+    projectId: string,
+    options: {
+        threadUrls?: string[];
+        subreddits?: string[];
+        runClustering?: boolean;
+    } = {}
+) {
+    const response = await fetch('/api/reddit/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            projectId,
+            ...options,
+        }),
+    });
+    return response.json() as Promise<ApiResponse<{
+        postsIngested: number;
+        commentsIngested: number;
+        clustersGenerated: number;
+        errors: string[];
+    }>>;
+}
+
+export async function ingestThreadUrl(
+    projectId: string,
+    url: string,
+    maxComments = 100
+) {
+    const response = await fetch('/api/reddit/ingest-url', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ projectId, url, maxComments }),
+    });
+    return response.json() as Promise<ApiResponse<{
+        postsIngested: number;
+        commentsIngested: number;
+    }>>;
+}
+
+export async function generateClusters(projectId: string) {
+    const response = await fetch('/api/clusters/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ projectId }),
+    });
+    return response.json();
+}
+
