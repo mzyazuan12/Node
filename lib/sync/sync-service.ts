@@ -1,0 +1,262 @@
+// ============================================
+// Sync Service - Main orchestrator for Reddit data sync
+// ============================================
+
+import { parseRedditThread } from '../reddit/thread-parser';
+import { threadToFeedbackItems, apiPostToFeedbackItem, apiCommentToFeedbackItem } from '../reddit/ingestion';
+import { upsertFeedbackItems } from '../supabase/feedback';
+import { getRedditClient } from '../reddit/client';
+import { createAdminClient } from '../supabase/server';
+
+export interface SyncResult {
+    syncId: string;
+    postsIngested: number;
+    commentsIngested: number;
+    duplicatesSkipped: number;
+    errors: string[];
+    duration: number;
+}
+
+export interface IngestResult {
+    success: boolean;
+    postsIngested: number;
+    commentsIngested: number;
+    error?: string;
+}
+
+/**
+ * Delay helper for rate limiting
+ */
+function delay(ms: number): Promise<void> {
+    return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+/**
+ * Ingest a single Reddit thread URL
+ */
+export async function ingestThreadUrl(
+    projectId: string,
+    url: string,
+    options: { maxComments?: number } = {}
+): Promise<IngestResult> {
+    const { maxComments = 100 } = options;
+
+    try {
+        console.log(`[SYNC] Ingesting thread: ${url}`);
+
+        // Parse the thread
+        const thread = await parseRedditThread(url, { maxComments });
+
+        // Convert to feedback items
+        const items = threadToFeedbackItems(thread, projectId);
+
+        // Upsert to database
+        const result = await upsertFeedbackItems(items);
+
+        if (result.errors.length > 0) {
+            return {
+                success: false,
+                postsIngested: 0,
+                commentsIngested: 0,
+                error: result.errors.join(', '),
+            };
+        }
+
+        return {
+            success: true,
+            postsIngested: 1,
+            commentsIngested: thread.comments.length,
+        };
+    } catch (error) {
+        console.error(`[SYNC] Error ingesting thread:`, error);
+        return {
+            success: false,
+            postsIngested: 0,
+            commentsIngested: 0,
+            error: error instanceof Error ? error.message : 'Unknown error',
+        };
+    }
+}
+
+/**
+ * Ingest posts from a subreddit (API mode)
+ */
+export async function ingestSubreddit(
+    projectId: string,
+    subreddit: string,
+    options: {
+        limit?: number;
+        fetchComments?: boolean;
+        maxCommentsPerPost?: number;
+        delayMs?: number;
+    } = {}
+): Promise<IngestResult> {
+    const {
+        limit = 25,
+        fetchComments = true,
+        maxCommentsPerPost = 100,
+        delayMs = 500,
+    } = options;
+
+    const client = getRedditClient();
+
+    if (!client.isConfigured()) {
+        return {
+            success: false,
+            postsIngested: 0,
+            commentsIngested: 0,
+            error: 'Reddit API credentials not configured',
+        };
+    }
+
+    try {
+        console.log(`[SYNC] Ingesting subreddit: r/${subreddit}`);
+
+        // Fetch posts
+        const posts = await client.getSubredditPosts(subreddit, { limit });
+
+        let totalPosts = 0;
+        let totalComments = 0;
+
+        for (const post of posts) {
+            // Add post
+            const postItem = apiPostToFeedbackItem(post, projectId, subreddit);
+            await upsertFeedbackItems([postItem]);
+            totalPosts++;
+
+            // Fetch and add comments if enabled
+            if (fetchComments && post.num_comments > 0) {
+                await delay(delayMs); // Rate limiting
+
+                try {
+                    const comments = await client.getPostComments(subreddit, post.id, {
+                        limit: maxCommentsPerPost,
+                    });
+
+                    const commentItems = comments.map(c =>
+                        apiCommentToFeedbackItem(c, projectId, subreddit)
+                    );
+
+                    if (commentItems.length > 0) {
+                        await upsertFeedbackItems(commentItems);
+                        totalComments += commentItems.length;
+                    }
+                } catch (commentError) {
+                    console.warn(`[SYNC] Error fetching comments for post ${post.id}:`, commentError);
+                }
+            }
+
+            await delay(delayMs); // Rate limiting between posts
+        }
+
+        return {
+            success: true,
+            postsIngested: totalPosts,
+            commentsIngested: totalComments,
+        };
+    } catch (error) {
+        console.error(`[SYNC] Error ingesting subreddit:`, error);
+        return {
+            success: false,
+            postsIngested: 0,
+            commentsIngested: 0,
+            error: error instanceof Error ? error.message : 'Unknown error',
+        };
+    }
+}
+
+/**
+ * Sync all sources for a project
+ */
+export async function syncProject(
+    projectId: string,
+    options: {
+        maxPostsPerSubreddit?: number;
+        maxCommentsPerPost?: number;
+        delayMs?: number;
+    } = {}
+): Promise<SyncResult> {
+    const startTime = Date.now();
+    const syncId = `sync-${Date.now()}`;
+
+    const {
+        maxPostsPerSubreddit = 25,
+        maxCommentsPerPost = 100,
+        delayMs = 500,
+    } = options;
+
+    const supabase = createAdminClient();
+
+    console.log(`[SYNC] Starting sync for project: ${projectId}`);
+
+    // Get reddit sources for the project
+    const { data: sources, error: sourcesError } = await supabase
+        .from('reddit_sources')
+        .select('*')
+        .eq('project_id', projectId);
+
+    if (sourcesError || !sources || sources.length === 0) {
+        console.log('[SYNC] No Reddit sources configured for project');
+        return {
+            syncId,
+            postsIngested: 0,
+            commentsIngested: 0,
+            duplicatesSkipped: 0,
+            errors: sourcesError ? [sourcesError.message] : ['No sources configured'],
+            duration: Date.now() - startTime,
+        };
+    }
+
+    let totalPosts = 0;
+    let totalComments = 0;
+    const errors: string[] = [];
+
+    for (const source of sources) {
+        // Ingest thread URLs first (no API needed)
+        const threadUrls = source.thread_urls || [];
+        for (const url of threadUrls) {
+            const result = await ingestThreadUrl(projectId, url, { maxComments: maxCommentsPerPost });
+            if (result.success) {
+                totalPosts += result.postsIngested;
+                totalComments += result.commentsIngested;
+            } else if (result.error) {
+                errors.push(`Thread ${url}: ${result.error}`);
+            }
+            await delay(delayMs);
+        }
+
+        // Ingest subreddits (requires API)
+        const subreddits = source.subreddits || [];
+        for (const subreddit of subreddits) {
+            const result = await ingestSubreddit(projectId, subreddit, {
+                limit: maxPostsPerSubreddit,
+                maxCommentsPerPost,
+                delayMs,
+            });
+            if (result.success) {
+                totalPosts += result.postsIngested;
+                totalComments += result.commentsIngested;
+            } else if (result.error) {
+                errors.push(`Subreddit r/${subreddit}: ${result.error}`);
+            }
+        }
+
+        // Update last synced timestamp
+        await supabase
+            .from('reddit_sources')
+            .update({ last_synced_at: new Date().toISOString() })
+            .eq('id', source.id);
+    }
+
+    const duration = Date.now() - startTime;
+    console.log(`[SYNC] Complete. Posts: ${totalPosts}, Comments: ${totalComments}, Duration: ${duration}ms`);
+
+    return {
+        syncId,
+        postsIngested: totalPosts,
+        commentsIngested: totalComments,
+        duplicatesSkipped: 0, // Would need more tracking to calculate
+        errors,
+        duration,
+    };
+}

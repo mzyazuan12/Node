@@ -1,5 +1,6 @@
 "use client";
 
+import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -16,6 +17,8 @@ import {
   Palette,
   MessageSquare,
   Clock,
+  RefreshCw,
+  Loader2,
 } from "lucide-react";
 import {
   AreaChart,
@@ -28,96 +31,168 @@ import {
   Pie,
   Cell,
 } from "recharts";
+import { Cluster } from "@/lib/types";
 
-const severityData = [
-  { date: "Mon", severity: 4.2 },
-  { date: "Tue", severity: 5.8 },
-  { date: "Wed", severity: 6.1 },
-  { date: "Thu", severity: 7.3 },
-  { date: "Fri", severity: 5.5 },
-  { date: "Sat", severity: 4.8 },
-  { date: "Sun", severity: 6.9 },
-];
-
-const typeData = [
-  { name: "Bug", value: 45, color: "#EF4444" },
-  { name: "Feature", value: 35, color: "#3B82F6" },
-  { name: "UX", value: 20, color: "#A855F7" },
-];
-
-const latestClusters = [
-  {
-    id: "1",
-    title: "Dark mode doesn't persist after refresh",
-    type: "bug",
-    severity: 7.2,
-    posts: 12,
-    time: "2h ago",
-  },
-  {
-    id: "2",
-    title: "Add keyboard shortcuts for common actions",
-    type: "feature",
-    severity: 5.8,
-    posts: 8,
-    time: "4h ago",
-  },
-  {
-    id: "3",
-    title: "Mobile navigation is confusing",
-    type: "ux",
-    severity: 6.5,
-    posts: 15,
-    time: "6h ago",
-  },
-  {
-    id: "4",
-    title: "Export to CSV not working properly",
-    type: "bug",
-    severity: 8.1,
-    posts: 23,
-    time: "8h ago",
-  },
-];
-
-const statCards = [
-  {
-    title: "Top Cluster Today",
-    value: "Dark mode bug",
-    change: "+2.3 severity",
-    icon: TrendingUp,
-    color: "orange",
-  },
-  {
-    title: "Open Clusters",
-    value: "24",
-    change: "+3 today",
-    icon: Layers,
-    color: "blue",
-  },
-  {
-    title: "Builds in Progress",
-    value: "3",
-    change: "1 queued",
-    icon: Hammer,
-    color: "yellow",
-  },
-  {
-    title: "PRs This Week",
-    value: "8",
-    change: "+2 merged",
-    icon: GitPullRequest,
-    color: "green",
-  },
-];
+interface ClusterStats {
+  total: number;
+  open: number;
+  inProgress: number;
+  resolved: number;
+  byType: { bug: number; feature: number; ux: number };
+}
 
 export default function DashboardPage() {
+  const [clusters, setClusters] = useState<Cluster[]>([]);
+  const [stats, setStats] = useState<ClusterStats | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [syncing, setSyncing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Fetch clusters and stats
+  const fetchData = async () => {
+    try {
+      setLoading(true);
+      setError(null);
+
+      // For now, use a placeholder project ID
+      // In production, this would come from user context
+      const projectId = "demo-project";
+
+      const response = await fetch(`/api/clusters?projectId=${projectId}&pageSize=10`);
+      const result = await response.json();
+
+      if (result.success) {
+        setClusters(result.data || []);
+
+        // Calculate stats from clusters
+        const clusterData = result.data || [];
+        setStats({
+          total: clusterData.length,
+          open: clusterData.filter((c: Cluster) => c.status === 'open').length,
+          inProgress: clusterData.filter((c: Cluster) => c.status === 'in-progress').length,
+          resolved: clusterData.filter((c: Cluster) => c.status === 'resolved').length,
+          byType: {
+            bug: clusterData.filter((c: Cluster) => c.type === 'bug').length,
+            feature: clusterData.filter((c: Cluster) => c.type === 'feature').length,
+            ux: clusterData.filter((c: Cluster) => c.type === 'ux').length,
+          },
+        });
+      }
+    } catch (err) {
+      console.error('Failed to fetch data:', err);
+      setError('Failed to load dashboard data');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchData();
+  }, []);
+
+  // Generate chart data from clusters
+  const severityData = clusters.length > 0
+    ? clusters.slice(0, 7).map((c, i) => ({
+      date: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][i % 7],
+      severity: c.severity,
+    }))
+    : [
+      { date: "Mon", severity: 0 },
+      { date: "Tue", severity: 0 },
+      { date: "Wed", severity: 0 },
+      { date: "Thu", severity: 0 },
+      { date: "Fri", severity: 0 },
+      { date: "Sat", severity: 0 },
+      { date: "Sun", severity: 0 },
+    ];
+
+  const typeData = stats
+    ? [
+      { name: "Bug", value: stats.byType.bug || 0, color: "#EF4444" },
+      { name: "Feature", value: stats.byType.feature || 0, color: "#3B82F6" },
+      { name: "UX", value: stats.byType.ux || 0, color: "#A855F7" },
+    ]
+    : [
+      { name: "Bug", value: 0, color: "#EF4444" },
+      { name: "Feature", value: 0, color: "#3B82F6" },
+      { name: "UX", value: 0, color: "#A855F7" },
+    ];
+
+  const statCards = [
+    {
+      title: "Top Cluster",
+      value: clusters[0]?.title.substring(0, 20) + (clusters[0]?.title.length > 20 ? '...' : '') || "No clusters yet",
+      change: clusters[0] ? `Severity: ${clusters[0].severity}` : "Sync to get started",
+      icon: TrendingUp,
+      color: "orange",
+    },
+    {
+      title: "Open Clusters",
+      value: String(stats?.open || 0),
+      change: stats ? `${stats.total} total` : "0 total",
+      icon: Layers,
+      color: "blue",
+    },
+    {
+      title: "Builds in Progress",
+      value: "0",
+      change: "Start a build",
+      icon: Hammer,
+      color: "yellow",
+    },
+    {
+      title: "PRs This Week",
+      value: "0",
+      change: "Create from cluster",
+      icon: GitPullRequest,
+      color: "green",
+    },
+  ];
+
   return (
     <div className="p-6 lg:p-8 space-y-8">
-      <div>
-        <h1 className="text-2xl font-bold">Dashboard</h1>
-        <p className="text-muted-foreground">Overview of your Reddit feedback pipeline</p>
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold">Dashboard</h1>
+          <p className="text-muted-foreground">Overview of your Reddit feedback pipeline</p>
+        </div>
+        <Button
+          variant="outline"
+          onClick={fetchData}
+          disabled={loading || syncing}
+        >
+          {loading ? (
+            <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+          ) : (
+            <RefreshCw className="w-4 h-4 mr-2" />
+          )}
+          Refresh
+        </Button>
       </div>
+
+      {error && (
+        <div className="p-4 bg-red-500/10 border border-red-500/20 rounded-lg text-red-400">
+          {error}
+        </div>
+      )}
+
+      {clusters.length === 0 && !loading && (
+        <Card className="border-dashed">
+          <CardContent className="py-8 text-center">
+            <Layers className="w-12 h-12 mx-auto mb-4 text-muted-foreground" />
+            <h3 className="text-lg font-semibold mb-2">No clusters yet</h3>
+            <p className="text-muted-foreground mb-4">
+              Ingest Reddit threads to see feedback clusters here.
+            </p>
+            <Link href="/app/integrations">
+              <Button>
+                <Sparkles className="w-4 h-4 mr-2" />
+                Configure Sources
+              </Button>
+            </Link>
+          </CardContent>
+        </Card>
+      )}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {statCards.map((card, i) => (
@@ -135,19 +210,18 @@ export default function DashboardPage() {
                 <card.icon className="h-4 w-4 text-muted-foreground" />
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold">{card.value}</div>
+                <div className="text-2xl font-bold truncate">{card.value}</div>
                 <p className="text-xs text-muted-foreground mt-1">{card.change}</p>
               </CardContent>
               <div
-                className={`absolute bottom-0 left-0 right-0 h-1 bg-gradient-to-r ${
-                  card.color === "orange"
+                className={`absolute bottom-0 left-0 right-0 h-1 bg-gradient-to-r ${card.color === "orange"
                     ? "from-orange-500 to-red-500"
                     : card.color === "blue"
-                    ? "from-blue-500 to-cyan-500"
-                    : card.color === "yellow"
-                    ? "from-yellow-500 to-orange-500"
-                    : "from-green-500 to-emerald-500"
-                }`}
+                      ? "from-blue-500 to-cyan-500"
+                      : card.color === "yellow"
+                        ? "from-yellow-500 to-orange-500"
+                        : "from-green-500 to-emerald-500"
+                  }`}
               />
             </Card>
           </motion.div>
@@ -157,7 +231,7 @@ export default function DashboardPage() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <Card className="lg:col-span-2">
           <CardHeader>
-            <CardTitle className="text-lg">Severity Over Time</CardTitle>
+            <CardTitle className="text-lg">Severity Overview</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="h-64">
@@ -240,7 +314,9 @@ export default function DashboardPage() {
                     className="w-3 h-3 rounded-full"
                     style={{ backgroundColor: item.color }}
                   />
-                  <span className="text-sm text-muted-foreground">{item.name}</span>
+                  <span className="text-sm text-muted-foreground">
+                    {item.name} ({item.value})
+                  </span>
                 </div>
               ))}
             </div>
@@ -259,77 +335,85 @@ export default function DashboardPage() {
           </Link>
         </CardHeader>
         <CardContent>
-          <div className="space-y-4">
-            {latestClusters.map((cluster, i) => (
-              <motion.div
-                key={cluster.id}
-                initial={{ opacity: 0, x: -20 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: i * 0.1 }}
-              >
-                <Link href={`/app/clusters/${cluster.id}`}>
-                  <div className="flex items-center justify-between p-4 rounded-lg border bg-card hover:bg-muted/50 transition-colors">
-                    <div className="flex items-center gap-4">
-                      <div
-                        className={`w-10 h-10 rounded-lg flex items-center justify-center ${
-                          cluster.type === "bug"
-                            ? "bg-red-500/10 text-red-400"
-                            : cluster.type === "feature"
-                            ? "bg-blue-500/10 text-blue-400"
-                            : "bg-purple-500/10 text-purple-400"
-                        }`}
-                      >
-                        {cluster.type === "bug" ? (
-                          <Bug className="w-5 h-5" />
-                        ) : cluster.type === "feature" ? (
-                          <Sparkles className="w-5 h-5" />
-                        ) : (
-                          <Palette className="w-5 h-5" />
-                        )}
+          {loading ? (
+            <div className="flex items-center justify-center py-8">
+              <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+            </div>
+          ) : clusters.length === 0 ? (
+            <div className="text-center py-8 text-muted-foreground">
+              No clusters found. Sync Reddit data to generate clusters.
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {clusters.slice(0, 4).map((cluster, i) => (
+                <motion.div
+                  key={cluster.id}
+                  initial={{ opacity: 0, x: -20 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ delay: i * 0.1 }}
+                >
+                  <Link href={`/app/clusters/${cluster.id}`}>
+                    <div className="flex items-center justify-between p-4 rounded-lg border bg-card hover:bg-muted/50 transition-colors">
+                      <div className="flex items-center gap-4">
+                        <div
+                          className={`w-10 h-10 rounded-lg flex items-center justify-center ${cluster.type === "bug"
+                              ? "bg-red-500/10 text-red-400"
+                              : cluster.type === "feature"
+                                ? "bg-blue-500/10 text-blue-400"
+                                : "bg-purple-500/10 text-purple-400"
+                            }`}
+                        >
+                          {cluster.type === "bug" ? (
+                            <Bug className="w-5 h-5" />
+                          ) : cluster.type === "feature" ? (
+                            <Sparkles className="w-5 h-5" />
+                          ) : (
+                            <Palette className="w-5 h-5" />
+                          )}
+                        </div>
+                        <div>
+                          <p className="font-medium">{cluster.title}</p>
+                          <div className="flex items-center gap-3 text-sm text-muted-foreground">
+                            <span className="flex items-center gap-1">
+                              <MessageSquare className="w-3 h-3" />
+                              {cluster.posts} posts
+                            </span>
+                            <span className="flex items-center gap-1">
+                              <Clock className="w-3 h-3" />
+                              {cluster.time}
+                            </span>
+                          </div>
+                        </div>
                       </div>
-                      <div>
-                        <p className="font-medium">{cluster.title}</p>
-                        <div className="flex items-center gap-3 text-sm text-muted-foreground">
-                          <span className="flex items-center gap-1">
-                            <MessageSquare className="w-3 h-3" />
-                            {cluster.posts} posts
-                          </span>
-                          <span className="flex items-center gap-1">
-                            <Clock className="w-3 h-3" />
-                            {cluster.time}
-                          </span>
+                      <div className="flex items-center gap-3">
+                        <Badge
+                          variant={
+                            cluster.type === "bug"
+                              ? "bug"
+                              : cluster.type === "feature"
+                                ? "feature"
+                                : "ux"
+                          }
+                        >
+                          {cluster.type}
+                        </Badge>
+                        <div
+                          className={`px-3 py-1 rounded-full text-sm font-medium ${cluster.severity >= 7
+                              ? "bg-severity-critical/20 text-severity-critical"
+                              : cluster.severity >= 5
+                                ? "bg-severity-medium/20 text-severity-medium"
+                                : "bg-severity-low/20 text-severity-low"
+                            }`}
+                        >
+                          {cluster.severity}
                         </div>
                       </div>
                     </div>
-                    <div className="flex items-center gap-3">
-                      <Badge
-                        variant={
-                          cluster.type === "bug"
-                            ? "bug"
-                            : cluster.type === "feature"
-                            ? "feature"
-                            : "ux"
-                        }
-                      >
-                        {cluster.type}
-                      </Badge>
-                      <div
-                        className={`px-3 py-1 rounded-full text-sm font-medium ${
-                          cluster.severity >= 7
-                            ? "bg-severity-critical/20 text-severity-critical"
-                            : cluster.severity >= 5
-                            ? "bg-severity-medium/20 text-severity-medium"
-                            : "bg-severity-low/20 text-severity-low"
-                        }`}
-                      >
-                        {cluster.severity}
-                      </div>
-                    </div>
-                  </div>
-                </Link>
-              </motion.div>
-            ))}
-          </div>
+                  </Link>
+                </motion.div>
+              ))}
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import { Card, CardContent } from "@/components/ui/card";
@@ -28,86 +28,13 @@ import {
   Clock,
   Github,
   Hammer,
-  Bot,
-  X,
+  RefreshCw,
+  Layers,
 } from "lucide-react";
-
-const mockClusters = [
-  {
-    id: "1",
-    title: "Dark mode doesn't persist after refresh",
-    summary: "Users report that dark mode setting resets every time they refresh the page or revisit the app.",
-    type: "bug",
-    severity: 7.2,
-    posts: 12,
-    comments: 47,
-    engagement: 234,
-    time: "2h ago",
-    subreddit: "r/webdev",
-  },
-  {
-    id: "2",
-    title: "Add keyboard shortcuts for common actions",
-    summary: "Power users requesting Vim-style or custom keyboard shortcuts for navigation and actions.",
-    type: "feature",
-    severity: 5.8,
-    posts: 8,
-    comments: 23,
-    engagement: 156,
-    time: "4h ago",
-    subreddit: "r/reactjs",
-  },
-  {
-    id: "3",
-    title: "Mobile navigation is confusing",
-    summary: "Multiple users finding the hamburger menu hard to discover and the nav structure unintuitive.",
-    type: "ux",
-    severity: 6.5,
-    posts: 15,
-    comments: 89,
-    engagement: 312,
-    time: "6h ago",
-    subreddit: "r/userexperience",
-  },
-  {
-    id: "4",
-    title: "Export to CSV not working properly",
-    summary: "CSV exports are missing columns and encoding special characters incorrectly.",
-    type: "bug",
-    severity: 8.1,
-    posts: 23,
-    comments: 67,
-    engagement: 445,
-    time: "8h ago",
-    subreddit: "r/webdev",
-  },
-  {
-    id: "5",
-    title: "Add integration with Notion",
-    summary: "Users want to sync data bidirectionally with Notion for project management workflows.",
-    type: "feature",
-    severity: 4.3,
-    posts: 6,
-    comments: 18,
-    engagement: 89,
-    time: "12h ago",
-    subreddit: "r/notion",
-  },
-  {
-    id: "6",
-    title: "Accessibility issues with color contrast",
-    summary: "Several elements fail WCAG AA standards, particularly in the dashboard charts.",
-    type: "ux",
-    severity: 7.8,
-    posts: 9,
-    comments: 34,
-    engagement: 167,
-    time: "1d ago",
-    subreddit: "r/accessibility",
-  },
-];
+import { Cluster } from "@/lib/types";
 
 export default function ClustersPage() {
+  const [clusters, setClusters] = useState<Cluster[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -115,44 +42,42 @@ export default function ClustersPage() {
   const [sortBy, setSortBy] = useState("severity");
   const [severityRange, setSeverityRange] = useState([0, 10]);
   const [showFilters, setShowFilters] = useState(false);
-  const [scoringBot, setScoringBot] = useState<{ id: string; x: number; y: number } | null>(null);
 
-  useEffect(() => {
-    const timer = setTimeout(() => setLoading(false), 1500);
-    return () => clearTimeout(timer);
-  }, []);
+  const fetchClusters = useCallback(async () => {
+    try {
+      setLoading(true);
 
-  useEffect(() => {
-    if (!loading && mockClusters.length > 0) {
-      const interval = setInterval(() => {
-        const randomCluster = mockClusters[Math.floor(Math.random() * mockClusters.length)];
-        const cardElement = document.getElementById(`cluster-${randomCluster.id}`);
-        if (cardElement) {
-          const rect = cardElement.getBoundingClientRect();
-          setScoringBot({
-            id: randomCluster.id,
-            x: rect.right - 80,
-            y: rect.top + rect.height / 2 - 20,
-          });
-          setTimeout(() => setScoringBot(null), 2000);
-        }
-      }, 5000);
-      return () => clearInterval(interval);
+      // Build query params
+      const params = new URLSearchParams();
+      params.set('projectId', 'demo-project'); // Placeholder
+      if (typeFilter !== 'all') params.set('type', typeFilter);
+      if (statusFilter !== 'all') params.set('status', statusFilter);
+      params.set('sortBy', sortBy);
+      params.set('sortOrder', 'desc');
+
+      const response = await fetch(`/api/clusters?${params.toString()}`);
+      const result = await response.json();
+
+      if (result.success) {
+        setClusters(result.data || []);
+      }
+    } catch (error) {
+      console.error('Failed to fetch clusters:', error);
+    } finally {
+      setLoading(false);
     }
-  }, [loading]);
+  }, [typeFilter, statusFilter, sortBy]);
 
-  const filteredClusters = mockClusters
+  useEffect(() => {
+    fetchClusters();
+  }, [fetchClusters]);
+
+  // Client-side filtering for search and severity range
+  const filteredClusters = clusters
     .filter((c) => {
       if (search && !c.title.toLowerCase().includes(search.toLowerCase())) return false;
-      if (typeFilter !== "all" && c.type !== typeFilter) return false;
       if (c.severity < severityRange[0] || c.severity > severityRange[1]) return false;
       return true;
-    })
-    .sort((a, b) => {
-      if (sortBy === "severity") return b.severity - a.severity;
-      if (sortBy === "recency") return 0;
-      if (sortBy === "engagement") return b.engagement - a.engagement;
-      return 0;
     });
 
   return (
@@ -172,6 +97,14 @@ export default function ClustersPage() {
               className="pl-10"
             />
           </div>
+          <Button
+            variant="outline"
+            size="icon"
+            onClick={fetchClusters}
+            disabled={loading}
+          >
+            <RefreshCw className={cn("w-4 h-4", loading && "animate-spin")} />
+          </Button>
           <Button
             variant={showFilters ? "secondary" : "outline"}
             size="icon"
@@ -229,8 +162,7 @@ export default function ClustersPage() {
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="severity">Severity</SelectItem>
-                        <SelectItem value="recency">Recency</SelectItem>
-                        <SelectItem value="engagement">Engagement</SelectItem>
+                        <SelectItem value="created_at">Recency</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
@@ -255,144 +187,145 @@ export default function ClustersPage() {
       </AnimatePresence>
 
       <div className="space-y-4">
-        {loading
-          ? Array.from({ length: 4 }).map((_, i) => (
-              <Card key={i} className="p-6">
-                <div className="flex items-start gap-4">
-                  <Skeleton className="w-12 h-12 rounded-lg" />
-                  <div className="flex-1 space-y-3">
-                    <Skeleton className="h-5 w-3/4" />
-                    <Skeleton className="h-4 w-full" />
-                    <div className="flex gap-2">
-                      <Skeleton className="h-6 w-16" />
-                      <Skeleton className="h-6 w-20" />
-                    </div>
+        {loading ? (
+          Array.from({ length: 4 }).map((_, i) => (
+            <Card key={i} className="p-6">
+              <div className="flex items-start gap-4">
+                <Skeleton className="w-12 h-12 rounded-lg" />
+                <div className="flex-1 space-y-3">
+                  <Skeleton className="h-5 w-3/4" />
+                  <Skeleton className="h-4 w-full" />
+                  <div className="flex gap-2">
+                    <Skeleton className="h-6 w-16" />
+                    <Skeleton className="h-6 w-20" />
                   </div>
-                  <Skeleton className="h-10 w-10 rounded-full" />
                 </div>
-              </Card>
-            ))
-          : filteredClusters.map((cluster, i) => (
-              <motion.div
-                key={cluster.id}
-                id={`cluster-${cluster.id}`}
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: i * 0.05 }}
-              >
-                <Card
-                  className={cn(
-                    "relative overflow-hidden transition-all hover:border-muted-foreground/50",
-                    scoringBot?.id === cluster.id && "ring-2 ring-primary"
-                  )}
-                >
-                  <CardContent className="p-6">
-                    <div className="flex items-start gap-4">
-                      <div
-                        className={cn(
-                          "w-12 h-12 rounded-lg flex items-center justify-center flex-shrink-0",
-                          cluster.type === "bug"
-                            ? "bg-red-500/10 text-red-400"
-                            : cluster.type === "feature"
+                <Skeleton className="h-10 w-10 rounded-full" />
+              </div>
+            </Card>
+          ))
+        ) : filteredClusters.length === 0 ? (
+          <Card className="border-dashed">
+            <CardContent className="py-12 text-center">
+              <Layers className="w-12 h-12 mx-auto mb-4 text-muted-foreground" />
+              <h3 className="text-lg font-semibold mb-2">No clusters found</h3>
+              <p className="text-muted-foreground mb-4">
+                {clusters.length === 0
+                  ? "Sync Reddit data to generate feedback clusters."
+                  : "Try adjusting your filters."}
+              </p>
+              {clusters.length === 0 && (
+                <Link href="/app/integrations">
+                  <Button>
+                    <Sparkles className="w-4 h-4 mr-2" />
+                    Configure Sources
+                  </Button>
+                </Link>
+              )}
+            </CardContent>
+          </Card>
+        ) : (
+          filteredClusters.map((cluster, i) => (
+            <motion.div
+              key={cluster.id}
+              id={`cluster-${cluster.id}`}
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: i * 0.05 }}
+            >
+              <Card className="relative overflow-hidden transition-all hover:border-muted-foreground/50">
+                <CardContent className="p-6">
+                  <div className="flex items-start gap-4">
+                    <div
+                      className={cn(
+                        "w-12 h-12 rounded-lg flex items-center justify-center flex-shrink-0",
+                        cluster.type === "bug"
+                          ? "bg-red-500/10 text-red-400"
+                          : cluster.type === "feature"
                             ? "bg-blue-500/10 text-blue-400"
                             : "bg-purple-500/10 text-purple-400"
-                        )}
-                      >
-                        {cluster.type === "bug" ? (
-                          <Bug className="w-6 h-6" />
-                        ) : cluster.type === "feature" ? (
-                          <Sparkles className="w-6 h-6" />
-                        ) : (
-                          <Palette className="w-6 h-6" />
-                        )}
-                      </div>
+                      )}
+                    >
+                      {cluster.type === "bug" ? (
+                        <Bug className="w-6 h-6" />
+                      ) : cluster.type === "feature" ? (
+                        <Sparkles className="w-6 h-6" />
+                      ) : (
+                        <Palette className="w-6 h-6" />
+                      )}
+                    </div>
 
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-start justify-between gap-4">
-                          <div>
-                            <Link href={`/app/clusters/${cluster.id}`}>
-                              <h3 className="font-semibold hover:text-primary transition-colors">
-                                {cluster.title}
-                              </h3>
-                            </Link>
-                            <p className="text-sm text-muted-foreground mt-1 line-clamp-2">
-                              {cluster.summary}
-                            </p>
-                          </div>
-                          <div
-                            className={cn(
-                              "px-4 py-2 rounded-full text-lg font-bold flex-shrink-0",
-                              cluster.severity >= 7
-                                ? "bg-severity-critical/20 text-severity-critical"
-                                : cluster.severity >= 5
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-start justify-between gap-4">
+                        <div>
+                          <Link href={`/app/clusters/${cluster.id}`}>
+                            <h3 className="font-semibold hover:text-primary transition-colors">
+                              {cluster.title}
+                            </h3>
+                          </Link>
+                          <p className="text-sm text-muted-foreground mt-1 line-clamp-2">
+                            {cluster.summary}
+                          </p>
+                        </div>
+                        <div
+                          className={cn(
+                            "px-4 py-2 rounded-full text-lg font-bold flex-shrink-0",
+                            cluster.severity >= 7
+                              ? "bg-severity-critical/20 text-severity-critical"
+                              : cluster.severity >= 5
                                 ? "bg-severity-medium/20 text-severity-medium"
                                 : "bg-severity-low/20 text-severity-low"
-                            )}
-                          >
-                            {cluster.severity}
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-3 mt-4">
-                          <Badge
-                            variant={
-                              cluster.type === "bug"
-                                ? "bug"
-                                : cluster.type === "feature"
-                                ? "feature"
-                                : "ux"
-                            }
-                          >
-                            {cluster.type}
-                          </Badge>
-                          <span className="text-sm text-muted-foreground flex items-center gap-1">
-                            <MessageSquare className="w-3.5 h-3.5" />
-                            {cluster.posts} posts
-                          </span>
-                          <span className="text-sm text-muted-foreground flex items-center gap-1">
-                            <ThumbsUp className="w-3.5 h-3.5" />
-                            {cluster.engagement}
-                          </span>
-                          <span className="text-sm text-muted-foreground flex items-center gap-1">
-                            <Clock className="w-3.5 h-3.5" />
-                            {cluster.time}
-                          </span>
-                          <span className="text-sm text-orange-400">{cluster.subreddit}</span>
-                        </div>
-
-                        <div className="flex items-center gap-2 mt-4">
-                          <Button size="sm" variant="outline">
-                            <Github className="w-4 h-4 mr-2" />
-                            Create Issue
-                          </Button>
-                          <Button size="sm">
-                            <Hammer className="w-4 h-4 mr-2" />
-                            Build PR
-                          </Button>
+                          )}
+                        >
+                          {cluster.severity}
                         </div>
                       </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              </motion.div>
-            ))}
-      </div>
 
-      <AnimatePresence>
-        {scoringBot && (
-          <motion.div
-            initial={{ opacity: 0, scale: 0.5, x: scoringBot.x - 100, y: scoringBot.y }}
-            animate={{ opacity: 1, scale: 1, x: scoringBot.x, y: scoringBot.y }}
-            exit={{ opacity: 0, scale: 0.5 }}
-            className="fixed z-50 pointer-events-none"
-          >
-            <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-primary text-primary-foreground shadow-lg">
-              <Bot className="w-5 h-5" />
-              <span className="font-medium">Scoring...</span>
-            </div>
-          </motion.div>
+                      <div className="flex flex-wrap items-center gap-3 mt-4">
+                        <Badge
+                          variant={
+                            cluster.type === "bug"
+                              ? "bug"
+                              : cluster.type === "feature"
+                                ? "feature"
+                                : "ux"
+                          }
+                        >
+                          {cluster.type}
+                        </Badge>
+                        <span className="text-sm text-muted-foreground flex items-center gap-1">
+                          <MessageSquare className="w-3.5 h-3.5" />
+                          {cluster.posts} posts
+                        </span>
+                        <span className="text-sm text-muted-foreground flex items-center gap-1">
+                          <ThumbsUp className="w-3.5 h-3.5" />
+                          {cluster.engagement}
+                        </span>
+                        <span className="text-sm text-muted-foreground flex items-center gap-1">
+                          <Clock className="w-3.5 h-3.5" />
+                          {cluster.time}
+                        </span>
+                        <span className="text-sm text-orange-400">{cluster.subreddit}</span>
+                      </div>
+
+                      <div className="flex items-center gap-2 mt-4">
+                        <Button size="sm" variant="outline">
+                          <Github className="w-4 h-4 mr-2" />
+                          Create Issue
+                        </Button>
+                        <Button size="sm">
+                          <Hammer className="w-4 h-4 mr-2" />
+                          Build PR
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            </motion.div>
+          ))
         )}
-      </AnimatePresence>
+      </div>
     </div>
   );
 }
