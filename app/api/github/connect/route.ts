@@ -1,26 +1,47 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { createClient } from '@/lib/supabase/server';
 import { ApiResponse } from '@/lib/types';
 
-// POST /api/github/connect - Placeholder for GitHub OAuth flow
+const GITHUB_CLIENT_ID = process.env.GITHUB_CLIENT_ID!;
+
+// POST /api/github/connect - Initiate GitHub OAuth flow
 export async function POST(request: NextRequest) {
     try {
-        // TODO: Phase 5 - Implement GitHub OAuth flow
-        // 1. Generate OAuth state token
-        // 2. Redirect to GitHub authorization URL
-        // 3. Handle callback with code exchange
-        // 4. Store access token in profiles table
+        const supabase = await createClient();
+        const { data: { user } } = await supabase.auth.getUser();
 
-        // For now, return a placeholder response
+        if (!user) {
+            return NextResponse.json(
+                { success: false, error: 'Unauthorized' },
+                { status: 401 }
+            );
+        }
+
+        // Generate state token for CSRF protection
+        const state = Buffer.from(JSON.stringify({
+            userId: user.id,
+            timestamp: Date.now(),
+            random: Math.random().toString(36).substring(7),
+        })).toString('base64');
+
+        // Build GitHub OAuth URL
+        const params = new URLSearchParams({
+            client_id: GITHUB_CLIENT_ID,
+            redirect_uri: `${process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'}/api/github/callback`,
+            scope: 'repo read:user user:email',
+            state,
+        });
+
+        const redirectUrl = `https://github.com/login/oauth/authorize?${params.toString()}`;
+
         const response: ApiResponse<{ redirectUrl: string }> = {
             success: true,
-            data: {
-                // In production, this would be the GitHub OAuth URL
-                redirectUrl: 'https://github.com/login/oauth/authorize?client_id=YOUR_CLIENT_ID&scope=repo',
-            },
+            data: { redirectUrl },
         };
 
         return NextResponse.json(response);
     } catch (error) {
+        console.error('[GitHub Connect] Error:', error);
         return NextResponse.json(
             { success: false, error: 'Failed to initiate GitHub connection' },
             { status: 500 }
