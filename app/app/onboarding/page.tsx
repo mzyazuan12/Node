@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useState, useEffect, useCallback } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,6 +21,7 @@ import {
   Search,
   Plus,
   X,
+  Loader2,
 } from "lucide-react";
 
 const steps = [
@@ -31,18 +32,33 @@ const steps = [
   { id: 5, title: "Finish", icon: Sparkles },
 ];
 
-const mockRepos = [
-  { id: "1", name: "my-saas-app", stars: 234, language: "TypeScript", updated: "2 days ago" },
-  { id: "2", name: "landing-page", stars: 45, language: "JavaScript", updated: "1 week ago" },
-  { id: "3", name: "api-backend", stars: 89, language: "Python", updated: "3 days ago" },
-  { id: "4", name: "mobile-app", stars: 156, language: "TypeScript", updated: "5 hours ago" },
-];
+interface GitHubRepo {
+  id: string;
+  name: string;
+  fullName: string;
+  private: boolean;
+  language?: string;
+  stars: number;
+  updatedAt: string;
+}
+
+interface IntegrationsStatus {
+  github: {
+    connected: boolean;
+    username: string | null;
+    connectedAt: string | null;
+  };
+}
 
 export default function OnboardingPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [currentStep, setCurrentStep] = useState(1);
   const [githubConnected, setGithubConnected] = useState(false);
-  const [selectedRepo, setSelectedRepo] = useState<string | null>(null);
+  const [githubUsername, setGithubUsername] = useState<string | null>(null);
+  const [repos, setRepos] = useState<GitHubRepo[]>([]);
+  const [reposLoading, setReposLoading] = useState(false);
+  const [selectedRepo, setSelectedRepo] = useState<GitHubRepo | null>(null);
   const [repoSearch, setRepoSearch] = useState("");
   const [buildCommands, setBuildCommands] = useState({
     install: "npm install",
@@ -53,15 +69,75 @@ export default function OnboardingPage() {
   const [subredditInput, setSubredditInput] = useState("");
   const [keywords, setKeywords] = useState<string[]>([]);
   const [keywordInput, setKeywordInput] = useState("");
+  const [threadUrls, setThreadUrls] = useState<string[]>([]);
+  const [threadUrlInput, setThreadUrlInput] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [statusLoading, setStatusLoading] = useState(true);
 
   const progress = (currentStep / steps.length) * 100;
 
-  const filteredRepos = mockRepos.filter((repo) =>
+  // Check GitHub connection status
+  const checkStatus = useCallback(async () => {
+    try {
+      const response = await fetch('/api/integrations/status');
+      const result = await response.json();
+      if (result.success && result.data) {
+        const status = result.data as IntegrationsStatus;
+        setGithubConnected(status.github.connected);
+        setGithubUsername(status.github.username);
+        if (status.github.connected) {
+          fetchRepos();
+        }
+      }
+    } catch (error) {
+      console.error('Failed to check status:', error);
+    } finally {
+      setStatusLoading(false);
+    }
+  }, []);
+
+  // Fetch GitHub repos
+  const fetchRepos = async () => {
+    try {
+      setReposLoading(true);
+      const response = await fetch('/api/github/repos');
+      const result = await response.json();
+      if (result.success) {
+        setRepos(result.data || []);
+      }
+    } catch (error) {
+      console.error('Failed to fetch repos:', error);
+    } finally {
+      setReposLoading(false);
+    }
+  };
+
+  // Check if returning from GitHub OAuth
+  useEffect(() => {
+    const githubStatus = searchParams.get('github');
+    if (githubStatus === 'connected') {
+      setGithubConnected(true);
+      checkStatus();
+    } else {
+      checkStatus();
+    }
+  }, [searchParams, checkStatus]);
+
+  const filteredRepos = repos.filter((repo) =>
     repo.name.toLowerCase().includes(repoSearch.toLowerCase())
   );
 
-  const handleConnectGithub = () => {
-    setTimeout(() => setGithubConnected(true), 1000);
+  const handleConnectGithub = async () => {
+    try {
+      const response = await fetch('/api/github/connect');
+      const result = await response.json();
+      if (result.success && result.data?.authUrl) {
+        // Redirect to GitHub OAuth - will return to this page with ?github=connected
+        window.location.href = result.data.authUrl;
+      }
+    } catch (error) {
+      console.error('Failed to connect GitHub:', error);
+    }
   };
 
   const addSubreddit = () => {
@@ -78,6 +154,45 @@ export default function OnboardingPage() {
     }
   };
 
+  // Normalize and validate Reddit URL
+  const normalizeRedditUrl = (url: string): string | null => {
+    if (!url.includes('reddit.com')) return null;
+    
+    let normalized = url.trim().split('?')[0].replace(/\/+$/, '');
+    normalized = normalized.replace(/^https?:\/\/(old\.|www\.|new\.)?reddit\.com/, 'https://reddit.com');
+    
+    // If URL already has /comments/, return as-is
+    if (normalized.includes('/comments/')) return normalized;
+    
+    // Handle share links: /r/subreddit/s/postId
+    const shareMatch = normalized.match(/\/r\/([^/]+)\/s\/([a-zA-Z0-9]+)/);
+    if (shareMatch) {
+      const [, subreddit, postId] = shareMatch;
+      return `https://reddit.com/r/${subreddit}/comments/${postId}`;
+    }
+    
+    // Handle direct post URLs: /r/subreddit/postId
+    const directMatch = normalized.match(/\/r\/([^/]+)\/([a-zA-Z0-9]{5,10})$/);
+    if (directMatch) {
+      const [, subreddit, postId] = directMatch;
+      return `https://reddit.com/r/${subreddit}/comments/${postId}`;
+    }
+    
+    // Check if it's a valid Reddit URL pattern
+    const hasSubredditPost = /\/r\/[^/]+\/[a-zA-Z0-9]+/.test(normalized);
+    if (hasSubredditPost) return normalized;
+    
+    return null;
+  };
+
+  const addThreadUrl = () => {
+    const normalized = normalizeRedditUrl(threadUrlInput);
+    if (normalized && !threadUrls.includes(normalized)) {
+      setThreadUrls([...threadUrls, normalized]);
+      setThreadUrlInput("");
+    }
+  };
+
   const canProceed = () => {
     switch (currentStep) {
       case 1:
@@ -87,7 +202,7 @@ export default function OnboardingPage() {
       case 3:
         return buildCommands.install && buildCommands.build;
       case 4:
-        return subreddits.length > 0;
+        return true; // Reddit sources are optional for MVP
       case 5:
         return true;
       default:
@@ -95,9 +210,54 @@ export default function OnboardingPage() {
     }
   };
 
-  const handleNext = () => {
+  const handleNext = async () => {
     if (currentStep === 5) {
-      router.push("/app/dashboard");
+      // Create the project
+      try {
+        setCreating(true);
+        
+        // Create project
+        const projectRes = await fetch('/api/projects', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: selectedRepo?.name || 'My Project',
+            githubRepoUrl: selectedRepo ? `https://github.com/${selectedRepo.fullName}` : null,
+            installCommand: buildCommands.install,
+            buildCommand: buildCommands.build,
+            testCommand: buildCommands.test,
+          }),
+        });
+        
+        const projectResult = await projectRes.json();
+        
+        if (projectResult.success && projectResult.data) {
+          const projectId = projectResult.data.id;
+          
+          // Save Reddit sources if any
+          if (subreddits.length > 0 || keywords.length > 0) {
+            await fetch('/api/reddit/sources', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                projectId,
+                subreddits,
+                keywords,
+                threadUrls: [],
+              }),
+            });
+          }
+          
+          router.push("/app/dashboard");
+        } else {
+          alert('Failed to create project: ' + (projectResult.error || 'Unknown error'));
+        }
+      } catch (error) {
+        console.error('Failed to create project:', error);
+        alert('Failed to create project');
+      } finally {
+        setCreating(false);
+      }
     } else {
       setCurrentStep((prev) => prev + 1);
     }
@@ -187,7 +347,11 @@ export default function OnboardingPage() {
                   title="Connect your GitHub account"
                   description="We'll use this to create pull requests on your behalf and access your repositories."
                 >
-                  {!githubConnected ? (
+                  {statusLoading ? (
+                    <div className="flex items-center justify-center py-8">
+                      <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+                    </div>
+                  ) : !githubConnected ? (
                     <Button
                       size="lg"
                       variant="github"
@@ -204,7 +368,7 @@ export default function OnboardingPage() {
                       </div>
                       <div>
                         <p className="font-medium text-green-400">Connected</p>
-                        <p className="text-sm text-muted-foreground">@johndoe</p>
+                        <p className="text-sm text-muted-foreground">@{githubUsername || 'Unknown'}</p>
                       </div>
                     </div>
                   )}
@@ -226,35 +390,45 @@ export default function OnboardingPage() {
                     />
                   </div>
                   <div className="space-y-2 max-h-80 overflow-y-auto">
-                    {filteredRepos.map((repo) => (
-                      <motion.div
-                        key={repo.id}
-                        className={cn(
-                          "p-4 rounded-lg border cursor-pointer transition-all",
-                          selectedRepo === repo.id
-                            ? "border-primary bg-primary/5"
-                            : "hover:border-muted-foreground/50"
-                        )}
-                        onClick={() => setSelectedRepo(repo.id)}
-                        whileHover={{ scale: 1.01 }}
-                        whileTap={{ scale: 0.99 }}
-                      >
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-3">
-                            <FolderGit className="w-5 h-5 text-muted-foreground" />
-                            <div>
-                              <p className="font-medium">{repo.name}</p>
-                              <p className="text-xs text-muted-foreground">
-                                {repo.language} • Updated {repo.updated}
-                              </p>
-                            </div>
-                          </div>
-                          {selectedRepo === repo.id && (
-                            <Check className="w-5 h-5 text-primary" />
+                    {reposLoading ? (
+                      <div className="flex items-center justify-center py-8">
+                        <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+                      </div>
+                    ) : filteredRepos.length === 0 ? (
+                      <div className="text-center py-8 text-muted-foreground">
+                        No repositories found
+                      </div>
+                    ) : (
+                      filteredRepos.map((repo) => (
+                        <motion.div
+                          key={repo.id}
+                          className={cn(
+                            "p-4 rounded-lg border cursor-pointer transition-all",
+                            selectedRepo?.id === repo.id
+                              ? "border-primary bg-primary/5"
+                              : "hover:border-muted-foreground/50"
                           )}
-                        </div>
-                      </motion.div>
-                    ))}
+                          onClick={() => setSelectedRepo(repo)}
+                          whileHover={{ scale: 1.01 }}
+                          whileTap={{ scale: 0.99 }}
+                        >
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-3">
+                              <FolderGit className="w-5 h-5 text-muted-foreground" />
+                              <div>
+                                <p className="font-medium">{repo.name}</p>
+                                <p className="text-xs text-muted-foreground">
+                                  {repo.language || 'Unknown'} • {repo.stars} ★ • Updated {repo.updatedAt}
+                                </p>
+                              </div>
+                            </div>
+                            {selectedRepo?.id === repo.id && (
+                              <Check className="w-5 h-5 text-primary" />
+                            )}
+                          </div>
+                        </motion.div>
+                      ))
+                    )}
                   </div>
                 </StepContent>
               )}
@@ -383,20 +557,32 @@ export default function OnboardingPage() {
                         <span className="font-medium">Repository</span>
                       </div>
                       <p className="text-muted-foreground">
-                        {mockRepos.find((r) => r.id === selectedRepo)?.name || "my-saas-app"}
+                        {selectedRepo?.fullName || selectedRepo?.name || "Not selected"}
                       </p>
                     </div>
                     <div className="p-4 rounded-lg border bg-card">
                       <div className="flex items-center gap-3 mb-3">
-                        <Radio className="w-5 h-5" />
-                        <span className="font-medium">Monitoring</span>
+                        <Terminal className="w-5 h-5" />
+                        <span className="font-medium">Build Commands</span>
                       </div>
-                      <p className="text-muted-foreground">
-                        {subreddits.length > 0
-                          ? subreddits.map((s) => `r/${s}`).join(", ")
-                          : "r/webdev, r/reactjs"}
-                      </p>
+                      <div className="text-sm text-muted-foreground font-mono space-y-1">
+                        <p>Install: {buildCommands.install}</p>
+                        <p>Build: {buildCommands.build}</p>
+                        <p>Test: {buildCommands.test}</p>
+                      </div>
                     </div>
+                    {(subreddits.length > 0 || keywords.length > 0) && (
+                      <div className="p-4 rounded-lg border bg-card">
+                        <div className="flex items-center gap-3 mb-3">
+                          <Radio className="w-5 h-5" />
+                          <span className="font-medium">Reddit Sources</span>
+                        </div>
+                        <p className="text-muted-foreground">
+                          {subreddits.length > 0 && subreddits.map((s) => `r/${s}`).join(", ")}
+                          {keywords.length > 0 && ` | Keywords: ${keywords.join(", ")}`}
+                        </p>
+                      </div>
+                    )}
                     <motion.div
                       className="p-4 rounded-lg bg-gradient-to-r from-orange-500/10 to-red-500/10 border border-orange-500/20"
                       animate={{ scale: [1, 1.02, 1] }}
@@ -420,14 +606,25 @@ export default function OnboardingPage() {
           <Button
             variant="ghost"
             onClick={() => setCurrentStep((prev) => prev - 1)}
-            disabled={currentStep === 1}
+            disabled={currentStep === 1 || creating}
           >
             <ChevronLeft className="w-4 h-4 mr-2" />
             Back
           </Button>
-          <Button onClick={handleNext} disabled={!canProceed()}>
-            {currentStep === 5 ? "Go to Dashboard" : "Continue"}
-            <ChevronRight className="w-4 h-4 ml-2" />
+          <Button onClick={handleNext} disabled={!canProceed() || creating}>
+            {creating ? (
+              <>
+                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                Creating Project...
+              </>
+            ) : currentStep === 5 ? (
+              "Create Project & Go to Dashboard"
+            ) : (
+              <>
+                Continue
+                <ChevronRight className="w-4 h-4 ml-2" />
+              </>
+            )}
           </Button>
         </div>
       </main>

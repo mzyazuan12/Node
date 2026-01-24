@@ -63,20 +63,22 @@ export async function GET(request: NextRequest) {
 
         const githubUser = await userResponse.json();
 
-        // Store token and username in profiles table
+        // Store token and username in profiles table using UPSERT
         const supabase = createAdminClient();
 
-        const { error: updateError } = await supabase
+        const { error: upsertError } = await supabase
             .from('profiles')
-            .update({
+            .upsert({
+                id: userId,
                 github_username: githubUser.login,
                 github_access_token: accessToken,
                 updated_at: new Date().toISOString(),
-            })
-            .eq('id', userId);
+            }, {
+                onConflict: 'id',
+            });
 
-        if (updateError) {
-            console.error('[GitHub Callback] Profile update error:', updateError);
+        if (upsertError) {
+            console.error('[GitHub Callback] Profile upsert error:', upsertError);
             return NextResponse.redirect(`${origin}/app/integrations?error=update_failed`);
         }
 

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ingestThreadUrl } from '@/lib/sync/sync-service';
 import { clusterProject } from '@/lib/supabase/clusters';
+import { isValidRedditUrl } from '@/lib/reddit/thread-parser';
 import { ApiResponse } from '@/lib/types';
 
 interface IngestResult {
@@ -30,10 +31,11 @@ export async function POST(request: NextRequest) {
             );
         }
 
-        // Validate URL format
-        if (!url.includes('reddit.com') || !url.includes('/comments/')) {
+        // Validate URL format - supports various Reddit URL formats
+        // Will auto-convert to /comments/ format during ingestion
+        if (!isValidRedditUrl(url)) {
             return NextResponse.json(
-                { success: false, error: 'Invalid Reddit thread URL. Must be a full thread URL (e.g., https://reddit.com/r/subreddit/comments/...)' },
+                { success: false, error: 'Invalid Reddit URL. Please provide a Reddit post URL (e.g., https://reddit.com/r/subreddit/comments/abc123 or https://reddit.com/r/subreddit/abc123)' },
                 { status: 400 }
             );
         }
