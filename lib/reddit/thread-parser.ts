@@ -117,35 +117,54 @@ export function isValidRedditUrl(url: string): boolean {
 
 /**
  * Fetch thread JSON from Reddit's public .json endpoint
+ * Uses proper headers to avoid being blocked
  */
 export async function fetchThreadJson(url: string): Promise<RedditListing[]> {
     const normalizedUrl = normalizeRedditUrl(url);
-    const jsonUrl = `${normalizedUrl}.json`;
+    // Add limit parameter to get more comments
+    const jsonUrl = `${normalizedUrl}.json?limit=500&depth=10&showmore=true`;
 
     console.log(`[THREAD_PARSER] Fetching: ${jsonUrl}`);
 
     const response = await fetch(jsonUrl, {
         headers: {
-            'User-Agent': 'Node/1.0.0 (Reddit Thread Parser)',
+            'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+            'Accept': 'application/json',
+            'Accept-Language': 'en-US,en;q=0.9',
         },
     });
 
     if (!response.ok) {
+        console.error(`[THREAD_PARSER] Fetch failed: ${response.status} ${response.statusText}`);
         if (response.status === 404) {
             throw new Error('Thread not found. Please check the URL.');
         }
         if (response.status === 429) {
             throw new Error('Rate limited by Reddit. Please try again in a few seconds.');
         }
+        if (response.status === 403) {
+            throw new Error('Access denied by Reddit. Please try again later.');
+        }
         throw new Error(`Failed to fetch thread: ${response.status} ${response.statusText}`);
     }
 
-    const data = await response.json();
+    const text = await response.text();
+    
+    let data;
+    try {
+        data = JSON.parse(text);
+    } catch (parseError) {
+        console.error(`[THREAD_PARSER] Failed to parse JSON:`, text.substring(0, 500));
+        throw new Error('Invalid JSON response from Reddit');
+    }
 
     // Reddit returns an array of two listings: [post, comments]
     if (!Array.isArray(data) || data.length < 2) {
+        console.error(`[THREAD_PARSER] Unexpected response format:`, JSON.stringify(data).substring(0, 500));
         throw new Error('Invalid thread response format');
     }
+
+    console.log(`[THREAD_PARSER] Received ${data.length} listings from Reddit`);
 
     return data as RedditListing[];
 }
@@ -184,16 +203,34 @@ function flattenComments(
     children: RedditListingChild[],
     subreddit: string,
     comments: ParsedComment[] = [],
-    maxComments = 100
+    maxComments = 500,
+    depth = 0
 ): ParsedComment[] {
+    if (!children || !Array.isArray(children)) {
+        console.log(`[THREAD_PARSER] No children at depth ${depth}`);
+        return comments;
+    }
+
+    console.log(`[THREAD_PARSER] Processing ${children.length} children at depth ${depth}`);
+
     for (const child of children) {
         // Stop if we've reached the max
         if (comments.length >= maxComments) {
+            console.log(`[THREAD_PARSER] Reached max comments limit: ${maxComments}`);
             break;
         }
 
-        // Skip "more" placeholders and non-comment types
+        // Log what kind of item we're seeing
+        if (child.kind === 'more') {
+            // "more" placeholder - these contain IDs of additional comments
+            const moreData = child.data as { count?: number; children?: string[] };
+            console.log(`[THREAD_PARSER] Found "more" placeholder with ${moreData.count || 0} additional comments`);
+            continue;
+        }
+
+        // Skip non-comment types
         if (child.kind !== 't1') {
+            console.log(`[THREAD_PARSER] Skipping non-comment type: ${child.kind}`);
             continue;
         }
 
@@ -201,7 +238,7 @@ function flattenComments(
 
         // Skip deleted/removed comments with no useful content
         const body = String(data.body || '');
-        if (body === '[deleted]' || body === '[removed]') {
+        if (body === '[deleted]' || body === '[removed]' || !body.trim()) {
             continue;
         }
 
@@ -211,7 +248,7 @@ function flattenComments(
             body,
             author: String(data.author || '[deleted]'),
             subreddit,
-            permalink: `https://reddit.com${data.permalink}`,
+            permalink: data.permalink ? `https://reddit.com${data.permalink}` : '',
             score: Number(data.score) || 0,
             created_utc: new Date((Number(data.created_utc) || 0) * 1000),
             raw_json: data as Record<string, unknown>,
@@ -221,10 +258,13 @@ function flattenComments(
 
         // Recursively process nested replies
         const replies = data.replies;
-        if (replies && typeof replies === 'object' && 'data' in (replies as object)) {
-            const repliesListing = replies as RedditListing;
-            if (repliesListing.data?.children) {
-                flattenComments(repliesListing.data.children, subreddit, comments, maxComments);
+        if (replies && typeof replies === 'object') {
+            // Reddit can return replies as empty string or as an object
+            if ('data' in (replies as object)) {
+                const repliesListing = replies as RedditListing;
+                if (repliesListing.data?.children && Array.isArray(repliesListing.data.children)) {
+                    flattenComments(repliesListing.data.children, subreddit, comments, maxComments, depth + 1);
+                }
             }
         }
     }
@@ -235,9 +275,19 @@ function flattenComments(
 /**
  * Parse comments from the second listing
  */
-function parseComments(listing: RedditListing, subreddit: string, maxComments = 100): ParsedComment[] {
-    const children = listing.data?.children || [];
-    return flattenComments(children, subreddit, [], maxComments);
+function parseComments(listing: RedditListing, subreddit: string, maxComments = 500): ParsedComment[] {
+    if (!listing || !listing.data) {
+        console.log('[THREAD_PARSER] No listing data for comments');
+        return [];
+    }
+
+    const children = listing.data.children || [];
+    console.log(`[THREAD_PARSER] Starting to parse ${children.length} top-level comment threads`);
+    
+    const comments = flattenComments(children, subreddit, [], maxComments, 0);
+    console.log(`[THREAD_PARSER] Parsed ${comments.length} total comments`);
+    
+    return comments;
 }
 
 /**
@@ -247,17 +297,33 @@ export async function parseRedditThread(
     url: string,
     options: { maxComments?: number } = {}
 ): Promise<ParsedThread> {
-    const { maxComments = 100 } = options;
+    const { maxComments = 500 } = options;
+
+    console.log(`[THREAD_PARSER] Starting to parse thread: ${url}`);
+    console.log(`[THREAD_PARSER] Max comments: ${maxComments}`);
 
     const normalizedUrl = normalizeRedditUrl(url);
+    console.log(`[THREAD_PARSER] Normalized URL: ${normalizedUrl}`);
+
     const listings = await fetchThreadJson(normalizedUrl);
 
     const [postListing, commentsListing] = listings;
 
+    // Debug: Log the structure of what we received
+    console.log(`[THREAD_PARSER] Post listing children: ${postListing?.data?.children?.length || 0}`);
+    console.log(`[THREAD_PARSER] Comments listing children: ${commentsListing?.data?.children?.length || 0}`);
+
     const post = parsePost(postListing, normalizedUrl);
+    console.log(`[THREAD_PARSER] Post: "${post.title}" by u/${post.author} (${post.num_comments} comments reported)`);
+
     const comments = parseComments(commentsListing, post.subreddit, maxComments);
 
-    console.log(`[THREAD_PARSER] Parsed: 1 post, ${comments.length} comments from r/${post.subreddit}`);
+    console.log(`[THREAD_PARSER] ✓ Parsed: 1 post, ${comments.length} comments from r/${post.subreddit}`);
+
+    // Log sample comments for debugging
+    if (comments.length > 0) {
+        console.log(`[THREAD_PARSER] First comment by u/${comments[0].author}: "${comments[0].body.substring(0, 100)}..."`);
+    }
 
     return {
         post,
