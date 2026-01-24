@@ -235,7 +235,7 @@ export default function OnboardingPage() {
           const projectId = projectResult.data.id;
           
           // Save Reddit sources if any
-          if (subreddits.length > 0 || keywords.length > 0) {
+          if (subreddits.length > 0 || keywords.length > 0 || threadUrls.length > 0) {
             await fetch('/api/reddit/sources', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
@@ -243,7 +243,7 @@ export default function OnboardingPage() {
                 projectId,
                 subreddits,
                 keywords,
-                threadUrls: [],
+                threadUrls,
               }),
             });
           }
@@ -483,11 +483,43 @@ export default function OnboardingPage() {
               {currentStep === 4 && (
                 <StepContent
                   title="Add Reddit sources"
-                  description="Choose subreddits and keywords to monitor for feedback."
+                  description="Paste Reddit thread URLs to ingest user feedback. You can also monitor subreddits."
                 >
                   <div className="space-y-6">
+                    {/* Thread URLs - Primary Method */}
                     <div className="space-y-3">
-                      <Label>Subreddits</Label>
+                      <Label>Thread URLs (recommended)</Label>
+                      <p className="text-sm text-muted-foreground">
+                        Paste any Reddit post URL to import feedback from that discussion.
+                      </p>
+                      <div className="flex gap-2">
+                        <Input
+                          placeholder="Paste any Reddit post URL..."
+                          value={threadUrlInput}
+                          onChange={(e) => setThreadUrlInput(e.target.value)}
+                          onKeyDown={(e) => e.key === "Enter" && addThreadUrl()}
+                        />
+                        <Button onClick={addThreadUrl} size="icon">
+                          <Plus className="w-4 h-4" />
+                        </Button>
+                      </div>
+                      <div className="space-y-2">
+                        {threadUrls.map((url) => (
+                          <div
+                            key={url}
+                            className="px-3 py-2 rounded-lg bg-reddit/10 border border-reddit/20 text-sm flex items-center gap-2"
+                          >
+                            <span className="truncate flex-1">{url}</span>
+                            <button onClick={() => setThreadUrls(threadUrls.filter((u) => u !== url))}>
+                              <X className="w-3 h-3" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="space-y-3">
+                      <Label>Subreddits (optional, requires Reddit API)</Label>
                       <div className="flex gap-2">
                         <Input
                           placeholder="r/webdev"
@@ -495,7 +527,7 @@ export default function OnboardingPage() {
                           onChange={(e) => setSubredditInput(e.target.value)}
                           onKeyDown={(e) => e.key === "Enter" && addSubreddit()}
                         />
-                        <Button onClick={addSubreddit} size="icon">
+                        <Button onClick={addSubreddit} size="icon" variant="secondary">
                           <Plus className="w-4 h-4" />
                         </Button>
                       </div>
@@ -571,16 +603,23 @@ export default function OnboardingPage() {
                         <p>Test: {buildCommands.test}</p>
                       </div>
                     </div>
-                    {(subreddits.length > 0 || keywords.length > 0) && (
+                    {(subreddits.length > 0 || keywords.length > 0 || threadUrls.length > 0) && (
                       <div className="p-4 rounded-lg border bg-card">
                         <div className="flex items-center gap-3 mb-3">
                           <Radio className="w-5 h-5" />
                           <span className="font-medium">Reddit Sources</span>
                         </div>
-                        <p className="text-muted-foreground">
-                          {subreddits.length > 0 && subreddits.map((s) => `r/${s}`).join(", ")}
-                          {keywords.length > 0 && ` | Keywords: ${keywords.join(", ")}`}
-                        </p>
+                        <div className="text-muted-foreground space-y-1">
+                          {threadUrls.length > 0 && (
+                            <p>{threadUrls.length} thread{threadUrls.length > 1 ? 's' : ''} to ingest</p>
+                          )}
+                          {subreddits.length > 0 && (
+                            <p>Subreddits: {subreddits.map((s) => `r/${s}`).join(", ")}</p>
+                          )}
+                          {keywords.length > 0 && (
+                            <p>Keywords: {keywords.join(", ")}</p>
+                          )}
+                        </div>
                       </div>
                     )}
                     <motion.div

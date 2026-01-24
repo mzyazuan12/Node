@@ -21,6 +21,8 @@ export interface IngestResult {
     success: boolean;
     postsIngested: number;
     commentsIngested: number;
+    postTitle?: string;
+    postAuthor?: string;
     error?: string;
 }
 
@@ -39,21 +41,29 @@ export async function ingestThreadUrl(
     url: string,
     options: { maxComments?: number } = {}
 ): Promise<IngestResult> {
-    const { maxComments = 100 } = options;
+    const { maxComments = 500 } = options;
 
     try {
         console.log(`[SYNC] Ingesting thread: ${url}`);
+        console.log(`[SYNC] Max comments: ${maxComments}`);
 
         // Parse the thread
         const thread = await parseRedditThread(url, { maxComments });
 
+        console.log(`[SYNC] Thread parsed:`);
+        console.log(`[SYNC]   - Post: "${thread.post.title}" by u/${thread.post.author}`);
+        console.log(`[SYNC]   - Post reports ${thread.post.num_comments} comments`);
+        console.log(`[SYNC]   - Actually fetched ${thread.comments.length} comments`);
+
         // Convert to feedback items
         const items = threadToFeedbackItems(thread, projectId);
+        console.log(`[SYNC] Created ${items.length} feedback items (1 post + ${items.length - 1} comments)`);
 
         // Upsert to database
         const result = await upsertFeedbackItems(items);
 
         if (result.errors.length > 0) {
+            console.error(`[SYNC] Upsert errors:`, result.errors);
             return {
                 success: false,
                 postsIngested: 0,
@@ -62,10 +72,14 @@ export async function ingestThreadUrl(
             };
         }
 
+        console.log(`[SYNC] ✓ Successfully ingested: ${result.inserted} new, ${result.updated} updated`);
+
         return {
             success: true,
             postsIngested: 1,
             commentsIngested: thread.comments.length,
+            postTitle: thread.post.title,
+            postAuthor: thread.post.author,
         };
     } catch (error) {
         console.error(`[SYNC] Error ingesting thread:`, error);

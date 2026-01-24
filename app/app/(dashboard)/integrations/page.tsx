@@ -255,22 +255,33 @@ export default function IntegrationsPage() {
         body: JSON.stringify({
           projectId: selectedProjectId,
           url: url,
-          maxComments: 100,
+          maxComments: 500,
           runClustering: true,
         }),
       });
       const result = await response.json();
       if (result.success) {
-        const clustersMsg = result.data.clustersGenerated > 0 
-          ? ` Generated ${result.data.clustersGenerated} cluster(s).` 
-          : '';
-        alert(`Ingested ${result.data.postsIngested} post and ${result.data.commentsIngested} comments!${clustersMsg}`);
+        const { postsIngested, commentsIngested, clustersGenerated, postTitle, postAuthor } = result.data;
+        let message = `✓ Successfully ingested!\n\n`;
+        if (postTitle) {
+          message += `📝 "${postTitle}"\n`;
+          message += `👤 by u/${postAuthor || 'unknown'}\n\n`;
+        }
+        message += `📊 Results:\n`;
+        message += `• ${postsIngested} post\n`;
+        message += `• ${commentsIngested} comment${commentsIngested !== 1 ? 's' : ''}\n`;
+        if (clustersGenerated > 0) {
+          message += `• ${clustersGenerated} feedback cluster${clustersGenerated !== 1 ? 's' : ''} generated`;
+        }
+        alert(message);
+        // Refresh sources to update UI
+        await fetchRedditSources();
       } else {
         alert(`Failed to ingest: ${result.error}`);
       }
     } catch (error) {
       console.error('Failed to ingest thread:', error);
-      alert('Failed to ingest thread');
+      alert('Failed to ingest thread. Check console for details.');
     } finally {
       setIngesting(false);
       setIngestingUrl(null);

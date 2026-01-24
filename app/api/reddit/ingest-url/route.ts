@@ -8,6 +8,9 @@ interface IngestResult {
     postsIngested: number;
     commentsIngested: number;
     clustersGenerated: number;
+    url: string;
+    postTitle?: string;
+    postAuthor?: string;
 }
 
 // POST /api/reddit/ingest-url - Ingest a single Reddit thread URL
@@ -41,9 +44,10 @@ export async function POST(request: NextRequest) {
         }
 
         console.log(`[API] Ingesting thread URL: ${url} for project: ${projectId}`);
+        console.log(`[API] Max comments: ${maxComments || 500}`);
 
         const result = await ingestThreadUrl(projectId, url, {
-            maxComments: maxComments || 100,
+            maxComments: maxComments || 500,
         });
 
         if (!result.success) {
@@ -73,8 +77,16 @@ export async function POST(request: NextRequest) {
                 postsIngested: result.postsIngested,
                 commentsIngested: result.commentsIngested,
                 clustersGenerated,
+                url: url,
+                postTitle: result.postTitle,
+                postAuthor: result.postAuthor,
             },
         };
+
+        console.log(`[API] ✓ Ingestion complete:`);
+        console.log(`[API]   - Post: "${result.postTitle}" by u/${result.postAuthor}`);
+        console.log(`[API]   - ${result.postsIngested} post(s), ${result.commentsIngested} comment(s)`);
+        console.log(`[API]   - ${clustersGenerated} cluster(s) generated`);
 
         return NextResponse.json(response);
     } catch (error) {

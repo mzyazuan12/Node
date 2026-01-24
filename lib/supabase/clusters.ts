@@ -149,8 +149,8 @@ function groupIntoClusters(items: FeedbackItem[], similarityThreshold = 0.3): Cl
             }
         }
 
-        // Only create cluster if meaningful
-        if (clusterItems.length > 1 || (item.score && item.score > 50)) {
+        // Only create cluster if meaningful (lowered threshold for testing - 1+ upvote)
+        if (clusterItems.length > 1 || (item.score !== undefined && item.score >= 1)) {
             const allText = clusterItems.map(i => `${i.title || ''} ${i.body || ''}`).join(' ');
             const type = detectType(allText);
 

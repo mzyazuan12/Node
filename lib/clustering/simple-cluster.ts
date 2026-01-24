@@ -157,8 +157,8 @@ export function clusterFeedbackItems(
             }
         }
 
-        // Only create cluster if we have at least 2 items (or 1 highly-engaged item)
-        if (clusterItems.length > 1 || item.upvotes > 50 || item.commentsCount > 20) {
+        // Only create cluster if we have at least 1 item (lowered threshold for testing)
+        if (clusterItems.length >= 1 || item.upvotes >= 1 || item.commentsCount >= 1) {
             const allText = clusterItems.map(i => `${i.title || ''} ${i.body}`).join(' ');
             const type = detectType(allText);
             const severity = calculateSeverity(clusterItems);
