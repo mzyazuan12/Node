@@ -1,12 +1,13 @@
 // ============================================
-// Planner Agent
-// Stage A: Generate implementation plan from cluster
+// Enhanced Planner Agent
+// Stage A: Generate intelligent implementation plan
+// Adapts to any project type
 // ============================================
 
 import { getOpenRouterClient } from './client';
 import { PlannerOutput, ClusterContext, RepoContext, OpenRouterMessage } from './types';
 
-// Constraints for safe changes (hackathon reliability)
+// Constraints for safe changes
 const BLOCKED_PATHS = [
     '.github/workflows',
     '.env',
@@ -18,35 +19,86 @@ const BLOCKED_PATHS = [
     'secrets/',
 ];
 
-const SYSTEM_PROMPT = `You are a senior software engineer planning code changes to fix issues reported by users.
+/**
+ * Build dynamic system prompt based on project type
+ */
+function buildPlannerSystemPrompt(repo: RepoContext): string {
+    const basePrompt = `You are an elite software architect planning code changes. You create precise, minimal, and safe implementation plans.
 
-Your task is to analyze the issue and create a structured implementation plan.
+## YOUR MISSION:
+Analyze the issue and create a structured implementation plan that will result in error-free code.
 
-CRITICAL CONSTRAINTS:
+## CRITICAL CONSTRAINTS:
 1. NEVER touch these paths: ${BLOCKED_PATHS.join(', ')}
-2. Only make MINIMAL changes needed to fix the issue
+2. Make MINIMAL changes - only what's necessary
 3. Prefer safe, reversible changes
-4. Focus on: UI fixes, validation bugs, frontend features, basic API fixes
-5. ALWAYS output valid JSON matching the required schema
+4. ALWAYS output valid JSON matching the required schema
+5. Consider the project's specific framework and patterns
 
-NEXT.JS APP ROUTER RULES (if applicable):
+## PLANNING PRINCIPLES:
+- Identify the ROOT CAUSE, not just symptoms
+- Consider side effects and dependencies
+- Plan changes in the correct order
+- Flag any risks or uncertainties`;
+
+    // Add project-specific guidance
+    let projectGuidance = '';
+    
+    if (repo.projectType === 'nextjs' || repo.hasNextJs) {
+        projectGuidance = `
+
+## Next.js ${repo.nextRouterType === 'app' ? 'App Router' : 'Pages Router'} Rules:
+${repo.nextRouterType === 'app' ? `
 - App Router uses app/ directory with page.tsx, layout.tsx, etc.
-- NEVER plan to use Html, Head, Main from 'next/document' - that's Pages Router only
-- For layouts, use direct html/body tags in layout.tsx
-- Client components need "use client" directive
-- Use Metadata API for SEO, not next/head
-- Use next/navigation for routing (useRouter, usePathname)
+- NEVER plan to use Html, Head, Main from 'next/document' - that's Pages Router only!
+- For layouts, use direct <html> and <body> tags in layout.tsx
+- Client components need "use client" directive at the FIRST LINE
+- Use Metadata API (export const metadata = {...}) for SEO, not next/head
+- Use next/navigation for routing (useRouter, usePathname), NOT next/router
+- Server Components are default - only add "use client" when using hooks/events
+` : `
+- Pages Router uses pages/ directory with _app.tsx, _document.tsx
+- Use next/head for meta tags
+- Use next/router for navigation
+`}`;
+    } else if (repo.projectType === 'react') {
+        projectGuidance = `
 
-For the given issue, analyze:
-- What files need to be modified
-- What tests should be added
-- What commands to run for verification
-- Any risks or concerns
+## React Project Rules:
+- Use functional components with hooks
+- Follow React hooks rules
+- Consider component composition
+- Plan for proper state management`;
+    } else if (repo.projectType === 'vue') {
+        projectGuidance = `
 
-Be conservative and safe. If unsure, flag it as a risk.`;
+## Vue Project Rules:
+- Use Composition API where existing code uses it
+- Follow Vue's reactivity patterns
+- Consider component lifecycle`;
+    } else if (repo.projectType === 'static-html') {
+        projectGuidance = `
+
+## Static HTML Project Rules:
+- No build step required
+- Direct file modifications
+- Ensure proper HTML structure
+- Link assets with correct relative paths`;
+    } else if (repo.projectType === 'python') {
+        projectGuidance = `
+
+## Python Project Rules:
+- Follow PEP 8 style
+- Consider module structure
+- Plan for proper imports`;
+    }
+
+    return basePrompt + projectGuidance;
+}
 
 /**
  * Generate an implementation plan for a cluster
+ * Uses dynamic prompts based on project type
  */
 export async function generatePlan(
     cluster: ClusterContext,
@@ -54,14 +106,16 @@ export async function generatePlan(
 ): Promise<PlannerOutput> {
     const client = getOpenRouterClient();
 
+    // Build dynamic system prompt based on project
+    const systemPrompt = buildPlannerSystemPrompt(repo);
     const userPrompt = buildPlannerPrompt(cluster, repo);
 
     const messages: OpenRouterMessage[] = [
-        { role: 'system', content: SYSTEM_PROMPT },
+        { role: 'system', content: systemPrompt },
         { role: 'user', content: userPrompt },
     ];
 
-    const { data, usage } = await client.chatJSON<PlannerOutput>(messages, {
+    const { data } = await client.chatJSON<PlannerOutput>(messages, {
         temperature: 0.2,
         maxTokens: 2048,
     });
@@ -82,7 +136,7 @@ export async function generatePlan(
         return !isBlocked;
     });
 
-    console.log(`[Planner] Generated plan with ${data.files_to_modify.length} files to modify`);
+    console.log(`[Planner] Generated plan for ${repo.projectType || 'unknown'} project with ${data.files_to_modify.length} files to modify`);
 
     return data;
 }
@@ -91,6 +145,35 @@ export async function generatePlan(
  * Build the user prompt for the planner
  */
 function buildPlannerPrompt(cluster: ClusterContext, repo: RepoContext): string {
+    // Build comprehensive project context
+    const projectParts: string[] = [];
+    projectParts.push(`**Project Type:** ${repo.projectType || 'unknown'}`);
+    projectParts.push(`**Package Manager:** ${repo.packageManager}`);
+    
+    if (repo.hasNextJs) {
+        projectParts.push(`**Framework:** Next.js (${repo.nextRouterType === 'app' ? 'App Router' : repo.nextRouterType === 'pages' ? 'Pages Router' : 'Unknown'})`);
+    } else if (repo.projectType && repo.projectType !== 'unknown') {
+        projectParts.push(`**Framework:** ${repo.projectType}`);
+    }
+    
+    if (repo.hasTypeScript) projectParts.push('**TypeScript:** Yes');
+    if (repo.hasTailwind) projectParts.push('**Tailwind:** Yes');
+    if (repo.buildTool && repo.buildTool !== 'unknown') projectParts.push(`**Build Tool:** ${repo.buildTool}`);
+    if (repo.availableScripts.length > 0) projectParts.push(`**Scripts:** ${repo.availableScripts.join(', ')}`);
+
+    // Framework-specific warnings
+    let frameworkWarning = '';
+    if (repo.nextRouterType === 'app') {
+        frameworkWarning = `
+⚠️ **CRITICAL App Router Rules:**
+- NEVER use imports from 'next/document' (Html, Head, Main, NextScript)
+- Use direct <html>/<body> tags in app/layout.tsx
+- Use Metadata API for SEO: \`export const metadata = {...}\`
+- Client components MUST have "use client" as the FIRST LINE
+- Use next/navigation, NOT next/router
+`;
+    }
+
     return `## Issue to Fix
 
 **Title:** ${cluster.title}
@@ -116,21 +199,12 @@ ${cluster.primaryRequirement ? `**Primary Requirement (Top Voted):**
 > "${cluster.primaryRequirement.content}"
 > — u/${cluster.primaryRequirement.author} (${cluster.primaryRequirement.upvotes} upvotes)
 
-⚠️ This is the highest-upvoted user suggestion and should be treated as the PRIMARY requirement for this implementation.` : ''}
+⚠️ This is the highest-upvoted user suggestion and should be treated as the PRIMARY requirement.` : ''}
 
 ## Repository Context
 
-**Package Manager:** ${repo.packageManager}
-**Framework:** ${repo.hasNextJs ? `Next.js (${repo.nextRouterType === 'app' ? 'App Router' : repo.nextRouterType === 'pages' ? 'Pages Router' : 'Unknown'})` : 'Unknown'}
-**Available Scripts:** ${repo.availableScripts.join(', ') || 'none detected'}
-${repo.nextRouterType === 'app' ? `
-**IMPORTANT - App Router Rules:**
-- Use app/ directory structure with page.tsx, layout.tsx
-- NO Html, Head, Main from 'next/document' - use direct html/body in layout.tsx
-- Use Metadata API for SEO (export const metadata = {...})
-- Client components need "use client" directive at top
-- Use next/navigation (useRouter, usePathname, useSearchParams)
-` : ''}
+${projectParts.join('\n')}
+${frameworkWarning}
 
 **Directory Structure:**
 \`\`\`
@@ -142,7 +216,7 @@ ${repo.relevantFiles.map(f => `### ${f.path}\n\`\`\`\n${f.content.slice(0, 500)}
 
 ## Required Output
 
-Respond with a JSON object matching this exact schema:
+Create a precise implementation plan. Respond with JSON:
 
 \`\`\`json
 {
@@ -160,10 +234,10 @@ Respond with a JSON object matching this exact schema:
       "description": "What the test should verify"
     }
   ],
-  "commands_to_run": ["npm run lint", "npm run test"],
+  "commands_to_run": ["npm run lint", "npm run build"],
   "risk_flags": [
     {
-      "flag": "touches-auth",
+      "flag": "flag-name",
       "level": "low|medium|high",
       "reason": "Why this is a risk"
     }

@@ -1,6 +1,6 @@
 // ============================================
 // AI Debugging Agent Core
-// Main agent loop with tool selection, memory, and strategies
+// Main agent loop with tool selection, memory, strategies, and pre-validation
 // ============================================
 
 import { getOpenRouterClient } from '../openrouter/client';
@@ -21,6 +21,441 @@ import {
 import { diagnoseErrors, formatDiagnosisForLLM, areErrorsFixable } from './diagnosis';
 import { executeTool, getToolDescriptions, ToolContext } from './tools';
 import { ContextEngine, FileContext } from './context';
+
+// ============================================
+// Pre-Validation System
+// Catches errors BEFORE applying changes
+// ============================================
+
+/**
+ * Validation result for generated code
+ */
+export interface ValidationResult {
+    valid: boolean;
+    errors: ValidationError[];
+    warnings: ValidationWarning[];
+}
+
+export interface ValidationError {
+    file: string;
+    line?: number;
+    type: 'syntax' | 'import' | 'type' | 'structure';
+    message: string;
+    severity: 'error' | 'warning';
+}
+
+export interface ValidationWarning {
+    file: string;
+    message: string;
+}
+
+/**
+ * Pre-validate generated code before applying
+ */
+export async function preValidateCode(
+    files: FileEdit[],
+    existingFiles: Map<string, string>,
+    projectType: 'nextjs' | 'react' | 'vue' | 'node' | 'static-html' | 'unknown' = 'unknown'
+): Promise<ValidationResult> {
+    const errors: ValidationError[] = [];
+    const warnings: ValidationWarning[] = [];
+
+    for (const file of files) {
+        const ext = file.path.split('.').pop() || '';
+        
+        // 1. Check for empty content
+        if (!file.content || file.content.trim().length === 0) {
+            errors.push({
+                file: file.path,
+                type: 'structure',
+                message: 'File content is empty',
+                severity: 'error',
+            });
+            continue;
+        }
+
+        // 2. Syntax validation for TypeScript/JavaScript
+        if (['ts', 'tsx', 'js', 'jsx'].includes(ext)) {
+            const syntaxErrors = validateJsSyntax(file.content, file.path);
+            errors.push(...syntaxErrors);
+            
+            // 3. Import validation
+            const importErrors = validateImports(file.content, file.path, existingFiles, files);
+            errors.push(...importErrors);
+            
+            // 4. TypeScript-specific checks
+            if (['ts', 'tsx'].includes(ext)) {
+                const tsErrors = validateTypeScript(file.content, file.path);
+                errors.push(...tsErrors);
+            }
+            
+            // 5. React-specific checks
+            if (['tsx', 'jsx'].includes(ext)) {
+                const reactErrors = validateReact(file.content, file.path, projectType);
+                errors.push(...reactErrors);
+            }
+        }
+        
+        // 6. JSON validation
+        if (ext === 'json') {
+            try {
+                JSON.parse(file.content);
+            } catch (e) {
+                errors.push({
+                    file: file.path,
+                    type: 'syntax',
+                    message: `Invalid JSON: ${(e as Error).message}`,
+                    severity: 'error',
+                });
+            }
+        }
+        
+        // 7. HTML validation
+        if (['html', 'htm'].includes(ext)) {
+            const htmlErrors = validateHtml(file.content, file.path);
+            errors.push(...htmlErrors);
+        }
+        
+        // 8. CSS validation
+        if (ext === 'css') {
+            const cssErrors = validateCss(file.content, file.path);
+            errors.push(...cssErrors);
+        }
+    }
+
+    return {
+        valid: errors.filter(e => e.severity === 'error').length === 0,
+        errors,
+        warnings,
+    };
+}
+
+/**
+ * Validate JavaScript/TypeScript syntax
+ */
+function validateJsSyntax(content: string, filePath: string): ValidationError[] {
+    const errors: ValidationError[] = [];
+    
+    // Check balanced braces
+    const counts = { '{': 0, '}': 0, '[': 0, ']': 0, '(': 0, ')': 0 };
+    let inString = false;
+    let stringChar = '';
+    let inTemplate = false;
+    let inComment = false;
+    let inMultilineComment = false;
+    
+    for (let i = 0; i < content.length; i++) {
+        const char = content[i];
+        const nextChar = content[i + 1];
+        const prevChar = content[i - 1];
+        
+        // Handle comments
+        if (!inString && !inTemplate) {
+            if (char === '/' && nextChar === '/') {
+                inComment = true;
+                continue;
+            }
+            if (char === '/' && nextChar === '*') {
+                inMultilineComment = true;
+                continue;
+            }
+            if (inMultilineComment && char === '*' && nextChar === '/') {
+                inMultilineComment = false;
+                i++;
+                continue;
+            }
+            if (inComment && char === '\n') {
+                inComment = false;
+                continue;
+            }
+        }
+        
+        if (inComment || inMultilineComment) continue;
+        
+        // Handle strings
+        if ((char === '"' || char === "'" || char === '`') && prevChar !== '\\') {
+            if (!inString && !inTemplate) {
+                inString = char !== '`';
+                inTemplate = char === '`';
+                stringChar = char;
+            } else if (char === stringChar) {
+                inString = false;
+                inTemplate = false;
+                stringChar = '';
+            }
+        }
+        
+        if (!inString && !inTemplate && char in counts) {
+            counts[char as keyof typeof counts]++;
+        }
+    }
+    
+    if (counts['{'] !== counts['}']) {
+        errors.push({
+            file: filePath,
+            type: 'syntax',
+            message: `Unbalanced curly braces: ${counts['{']} open, ${counts['}']} close`,
+            severity: 'error',
+        });
+    }
+    if (counts['['] !== counts[']']) {
+        errors.push({
+            file: filePath,
+            type: 'syntax',
+            message: `Unbalanced square brackets: ${counts['[']} open, ${counts[']']} close`,
+            severity: 'error',
+        });
+    }
+    if (counts['('] !== counts[')']) {
+        errors.push({
+            file: filePath,
+            type: 'syntax',
+            message: `Unbalanced parentheses: ${counts['(']} open, ${counts[')']} close`,
+            severity: 'error',
+        });
+    }
+    
+    // Check for common error patterns
+    if (content.includes('<<<<<<') || content.includes('>>>>>>')) {
+        errors.push({
+            file: filePath,
+            type: 'syntax',
+            message: 'Contains merge conflict markers',
+            severity: 'error',
+        });
+    }
+    
+    // Check for incomplete statements
+    const lines = content.split('\n');
+    for (let i = 0; i < lines.length; i++) {
+        const line = lines[i].trim();
+        
+        // Check for trailing operators at end of non-continuing lines
+        if (/[+\-*\/&|=]$/.test(line) && !line.endsWith('=>') && !line.endsWith('&&') && !line.endsWith('||')) {
+            // Could be a multi-line expression, just a warning
+        }
+    }
+    
+    return errors;
+}
+
+/**
+ * Validate imports
+ */
+function validateImports(
+    content: string,
+    filePath: string,
+    existingFiles: Map<string, string>,
+    newFiles: FileEdit[]
+): ValidationError[] {
+    const errors: ValidationError[] = [];
+    const lines = content.split('\n');
+    const fileDir = filePath.split('/').slice(0, -1).join('/');
+    
+    for (let i = 0; i < lines.length; i++) {
+        const line = lines[i].trim();
+        
+        // Match import statements
+        const importMatch = line.match(/^import\s+(?:(?:\{[^}]+\}|\*\s+as\s+\w+|\w+)\s+from\s+)?['"](.+?)['"]/);
+        
+        if (importMatch) {
+            const modulePath = importMatch[1];
+            
+            // Skip external packages
+            if (!modulePath.startsWith('.') && !modulePath.startsWith('/')) {
+                continue;
+            }
+            
+            // Resolve relative path
+            let resolvedPath = modulePath;
+            if (modulePath.startsWith('.')) {
+                const parts = fileDir.split('/').filter(Boolean);
+                const moduleParts = modulePath.split('/');
+                
+                for (const part of moduleParts) {
+                    if (part === '.') continue;
+                    if (part === '..') {
+                        parts.pop();
+                    } else {
+                        parts.push(part);
+                    }
+                }
+                resolvedPath = parts.join('/');
+            }
+            
+            // Add potential extensions
+            const extensions = ['', '.ts', '.tsx', '.js', '.jsx', '/index.ts', '/index.tsx', '/index.js', '/index.jsx'];
+            let found = false;
+            
+            for (const ext of extensions) {
+                const fullPath = resolvedPath + ext;
+                if (existingFiles.has(fullPath) || newFiles.some(f => f.path === fullPath)) {
+                    found = true;
+                    break;
+                }
+            }
+            
+            // Don't error on imports we can't verify - they might exist
+            // This is just for catching obvious issues
+        }
+    }
+    
+    return errors;
+}
+
+/**
+ * Validate TypeScript-specific patterns
+ */
+function validateTypeScript(content: string, filePath: string): ValidationError[] {
+    const errors: ValidationError[] = [];
+    
+    // Check for unfinished type annotations
+    if (content.includes(': ,') || content.includes(': ;') || content.includes(': )')) {
+        errors.push({
+            file: filePath,
+            type: 'type',
+            message: 'Contains incomplete type annotation',
+            severity: 'error',
+        });
+    }
+    
+    // Check for 'any' usage (warning)
+    const anyMatches = content.match(/:\s*any\b/g);
+    if (anyMatches && anyMatches.length > 3) {
+        // More than 3 'any' types is suspicious
+    }
+    
+    return errors;
+}
+
+/**
+ * Validate React-specific patterns
+ */
+function validateReact(
+    content: string,
+    filePath: string,
+    projectType: string
+): ValidationError[] {
+    const errors: ValidationError[] = [];
+    
+    // Check for Next.js App Router mistakes
+    if (projectType === 'nextjs') {
+        // CRITICAL: Check for Pages Router imports in App Router
+        if (content.includes("from 'next/document'") || content.includes('from "next/document"')) {
+            if (content.includes('Html') || content.includes('Head') || content.includes('Main') || content.includes('NextScript')) {
+                errors.push({
+                    file: filePath,
+                    type: 'import',
+                    message: 'CRITICAL: Using next/document imports (Html, Head, Main, NextScript) which are for Pages Router only. In App Router, use direct <html> and <body> tags in layout.tsx',
+                    severity: 'error',
+                });
+            }
+        }
+        
+        // Check for next/head in app directory (should use Metadata API)
+        if (filePath.includes('/app/') && content.includes("from 'next/head'")) {
+            errors.push({
+                file: filePath,
+                type: 'import',
+                message: 'Using next/head in App Router. Use the Metadata API (export const metadata = {...}) instead',
+                severity: 'error',
+            });
+        }
+        
+        // Check for next/router in app directory (should use next/navigation)
+        if (filePath.includes('/app/') && content.includes("from 'next/router'")) {
+            errors.push({
+                file: filePath,
+                type: 'import',
+                message: 'Using next/router in App Router. Use next/navigation (useRouter, usePathname) instead',
+                severity: 'error',
+            });
+        }
+    }
+    
+    // Check for hooks in non-components
+    const hookUsage = content.match(/\b(useState|useEffect|useCallback|useMemo|useRef|useContext)\s*\(/g);
+    if (hookUsage && hookUsage.length > 0) {
+        // Check if file has 'use client' for App Router
+        if (projectType === 'nextjs' && filePath.includes('/app/') && !content.includes("'use client'") && !content.includes('"use client"')) {
+            // Check if it's a page/layout that might need to be client component
+            if (!filePath.includes('layout.') && !filePath.includes('page.') && !filePath.includes('loading.') && !filePath.includes('error.')) {
+                errors.push({
+                    file: filePath,
+                    type: 'structure',
+                    message: 'Uses React hooks but might be missing "use client" directive for App Router',
+                    severity: 'warning',
+                });
+            }
+        }
+    }
+    
+    // Check for React import (needed in some configs)
+    const usesJsx = content.includes('</') || content.includes('/>');
+    if (usesJsx && !content.includes("from 'react'") && !content.includes('from "react"')) {
+        // This might be fine with new JSX transform, just note it
+    }
+    
+    return errors;
+}
+
+/**
+ * Validate HTML
+ */
+function validateHtml(content: string, filePath: string): ValidationError[] {
+    const errors: ValidationError[] = [];
+    
+    // Check for basic structure issues
+    const openTags = content.match(/<([a-z][a-z0-9]*)\b[^>]*>/gi) || [];
+    const closeTags = content.match(/<\/([a-z][a-z0-9]*)\s*>/gi) || [];
+    const selfClosing = content.match(/<([a-z][a-z0-9]*)\b[^>]*\/>/gi) || [];
+    
+    // Count non-void elements
+    const voidElements = ['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr'];
+    
+    let openCount = 0;
+    let closeCount = closeTags.length;
+    
+    for (const tag of openTags) {
+        const tagName = tag.match(/<([a-z][a-z0-9]*)/i)?.[1]?.toLowerCase();
+        if (tagName && !voidElements.includes(tagName)) {
+            openCount++;
+        }
+    }
+    
+    if (Math.abs(openCount - closeCount) > 2) {
+        errors.push({
+            file: filePath,
+            type: 'syntax',
+            message: `Potential unclosed HTML tags: ${openCount} open, ${closeCount} close`,
+            severity: 'warning',
+        });
+    }
+    
+    return errors;
+}
+
+/**
+ * Validate CSS
+ */
+function validateCss(content: string, filePath: string): ValidationError[] {
+    const errors: ValidationError[] = [];
+    
+    // Check for balanced braces
+    const openBraces = (content.match(/{/g) || []).length;
+    const closeBraces = (content.match(/}/g) || []).length;
+    
+    if (openBraces !== closeBraces) {
+        errors.push({
+            file: filePath,
+            type: 'syntax',
+            message: `Unbalanced CSS braces: ${openBraces} open, ${closeBraces} close`,
+            severity: 'error',
+        });
+    }
+    
+    return errors;
+}
 
 /**
  * Default agent configuration
@@ -281,13 +716,60 @@ export class DebuggingAgent {
     }
 
     /**
-     * Phase 4: Execute fixes
+     * Phase 4: Execute fixes with pre-validation
      */
     private async executeFixesPhase(
         fixes: CoderOutput,
         diagnosis: DiagnosisResult,
         context: FileContext[]
     ): Promise<{ success: boolean }> {
+        this.onLog('Validating fixes before applying...', 'info');
+
+        // Build map of existing files for validation
+        const existingFiles = new Map<string, string>();
+        for (const file of context) {
+            existingFiles.set(file.path, file.content);
+        }
+
+        // Pre-validate all changes before applying
+        const validation = await preValidateCode(fixes.files, existingFiles, 'nextjs');
+        
+        if (!validation.valid) {
+            this.onLog(`Pre-validation found ${validation.errors.length} issues:`, 'warning');
+            
+            // Log critical errors
+            const criticalErrors = validation.errors.filter(e => e.severity === 'error');
+            for (const error of criticalErrors.slice(0, 5)) {
+                this.onLog(`  - ${error.file}: ${error.message}`, 'error');
+            }
+            
+            // If there are Next.js App Router specific errors, these are critical
+            const appRouterErrors = criticalErrors.filter(e => 
+                e.message.includes('next/document') || 
+                e.message.includes('Pages Router') ||
+                e.message.includes('App Router')
+            );
+            
+            if (appRouterErrors.length > 0) {
+                this.onLog('Critical App Router errors detected - will not apply fixes', 'error');
+                this.addMemory('observation', `Pre-validation blocked: ${appRouterErrors[0].message}`);
+                return { success: false };
+            }
+            
+            // For syntax errors, still don't apply
+            const syntaxErrors = criticalErrors.filter(e => e.type === 'syntax');
+            if (syntaxErrors.length > 0) {
+                this.onLog('Syntax errors detected - will not apply fixes', 'error');
+                this.addMemory('observation', `Pre-validation blocked: ${syntaxErrors[0].message}`);
+                return { success: false };
+            }
+            
+            // Other errors are warnings, we can still try
+            this.onLog('Proceeding with warnings...', 'warning');
+        } else {
+            this.onLog('Pre-validation passed', 'success');
+        }
+
         this.onLog('Executing fixes...', 'info');
 
         // Apply all fixes

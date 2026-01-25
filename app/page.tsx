@@ -10,12 +10,12 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { InteractiveNodeBg } from "@/components/InteractiveNodeBg";
 import { SeeItInActionSection, NodeTextReveal } from "@/components/SeeItInActionSection";
+import { GitHubContributionGraph } from "@/components/GitHubContributionGraph";
+import { RedditIntegrationPreview } from "@/components/RedditIntegrationPreview";
 import {
   Github,
   ArrowRight,
-  Zap,
-  Shield,
-  Clock,
+  Radio,
 } from "lucide-react";
 
 const fadeInUp = {
@@ -124,37 +124,79 @@ export default function LandingPage() {
           {/* This section handles its own scroll container */}
           <SeeItInActionSection />
 
-          <section className="py-32 px-6 bg-black text-white">
-            <div className="max-w-7xl mx-auto">
-              <motion.div
-                className="text-center mb-24"
-                initial={{ opacity: 0, y: 20 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-              >
-                <h2 className="text-4xl md:text-6xl font-bold mb-6 tracking-tighter text-white">Built for developer teams</h2>
-                <p className="text-xl text-white/50 max-w-2xl mx-auto font-medium">Ship faster without missing critical user feedback from the community.</p>
-              </motion.div>
-
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-12">
-                <FeatureCard
-                  icon={<Clock className="w-6 h-6" />}
-                  title="Save 10+ hours/week"
-                  description="Stop manually triaging Reddit posts. Let AI do the sorting while you focus on building."
-                />
-                <FeatureCard
-                  icon={<Shield className="w-6 h-6" />}
-                  title="Safe by default"
-                  description="Every PR goes through your normal review process. Protected directories and workflow limits keep you in control."
-                />
-                <FeatureCard
-                  icon={<Zap className="w-6 h-6" />}
-                  title="Real-time insights"
-                  description="See severity trends, most requested features, and critical bugs as they emerge in the community."
-                />
+<section className="py-32 px-6 bg-black text-white">
+              <div className="max-w-7xl mx-auto">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-16 items-center">
+                  <motion.div
+                    initial={{ opacity: 0, x: -30 }}
+                    whileInView={{ opacity: 1, x: 0 }}
+                    viewport={{ once: true }}
+                    transition={{ duration: 0.6 }}
+                  >
+                    <p className="text-sm uppercase tracking-widest text-white/40 mb-4 font-medium">GitHub Integration</p>
+                    <h2 className="text-4xl md:text-5xl lg:text-6xl font-bold tracking-tighter text-white leading-[1.1] mb-6">
+                      <span className="text-2xl md:text-3xl block text-white/60 mb-2">Automatically contribute to</span>
+                      your GitHub with a single{" "}
+                      <span className="animate-shimmer-orange">click</span>
+                      <span className="text-xl md:text-2xl block text-white/50 mt-3">No manual commits required</span>
+                    </h2>
+                    <p className="text-lg text-white/50 max-w-md">
+                      Watch your contribution graph light up as feedback transforms into pull requests automatically.
+                    </p>
+                  </motion.div>
+                  
+                  <motion.div
+                    initial={{ opacity: 0, x: 30 }}
+                    whileInView={{ opacity: 1, x: 0 }}
+                    viewport={{ once: true }}
+                    transition={{ duration: 0.6, delay: 0.2 }}
+                    className="flex justify-center lg:justify-end"
+                  >
+                    <GitHubContributionGraph />
+                  </motion.div>
+                </div>
               </div>
-            </div>
-          </section>
+            </section>
+
+            <section className="py-32 px-6 bg-white text-black">
+              <div className="max-w-7xl mx-auto">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-16 items-center">
+                  <motion.div
+                    initial={{ opacity: 0, x: -30 }}
+                    whileInView={{ opacity: 1, x: 0 }}
+                    viewport={{ once: true }}
+                    transition={{ duration: 0.6 }}
+                    className="order-2 lg:order-1"
+                  >
+                    <RedditIntegrationPreview />
+                  </motion.div>
+                  
+                  <motion.div
+                    initial={{ opacity: 0, x: 30 }}
+                    whileInView={{ opacity: 1, x: 0 }}
+                    viewport={{ once: true }}
+                    transition={{ duration: 0.6, delay: 0.2 }}
+                    className="order-1 lg:order-2"
+                  >
+                    <div className="flex items-center gap-3 mb-4">
+                      <div className="w-10 h-10 rounded-lg bg-[#FF4500] flex items-center justify-center">
+                        <Radio className="w-5 h-5 text-white" />
+                      </div>
+                      <p className="text-sm uppercase tracking-widest text-black/40 font-medium">Reddit Monitoring</p>
+                    </div>
+                    <h2 className="text-4xl md:text-5xl lg:text-6xl font-bold tracking-tighter text-black leading-[1.1] mb-6">
+                      <span className="text-2xl md:text-3xl block text-black/50 mb-2">Fetches up-to-date</span>
+                      community{" "}
+                      <span className="animate-shimmer-orange">feedback</span>
+                      <span className="text-xl md:text-2xl block text-black/40 mt-3">Real-time Reddit monitoring</span>
+                    </h2>
+                    <p className="text-lg text-black/50 max-w-md">
+                      Configure subreddits, keywords, and thread URLs. We handle the rest—ingesting, clustering, and prioritizing feedback.
+                    </p>
+                  </motion.div>
+                </div>
+              </div>
+            </section>
 
           <section className="py-40 px-6 bg-black relative overflow-hidden">
             <div className="absolute inset-0 bg-orange-500/5 blur-[120px] rounded-full -translate-y-1/2" />
@@ -204,30 +246,5 @@ export default function LandingPage() {
       </div>
       <div className="h-[400px] relative z-0" />
     </div>
-  );
-}
-
-function FeatureCard({
-  icon,
-  title,
-  description
-}: {
-  icon: React.ReactNode;
-  title: string;
-  description: string;
-}) {
-  return (
-    <motion.div
-      className="rounded-2xl border border-white/5 bg-white/5 p-8 hover:bg-white/[0.08] transition-all group"
-      initial={{ opacity: 0, y: 20 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true }}
-    >
-      <div className="w-14 h-14 rounded-xl bg-orange-500 text-white flex items-center justify-center mb-6 shadow-lg shadow-orange-500/20 group-hover:scale-110 transition-transform">
-        {icon}
-      </div>
-      <h3 className="text-2xl font-bold mb-4 tracking-tight text-white">{title}</h3>
-      <p className="text-white/50 text-lg leading-relaxed">{description}</p>
-    </motion.div>
   );
 }

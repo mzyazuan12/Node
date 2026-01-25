@@ -77,18 +77,36 @@ export interface DiagnosisResult {
  * Available tools for the agent
  */
 export type AgentToolName =
+    // File operations
     | 'read_file'
     | 'write_file'
+    | 'create_file'
+    | 'delete_file'
+    | 'rename_file'
+    | 'copy_file'
+    | 'list_directory'
+    | 'file_exists'
+    // Search and analysis
     | 'search_files'
     | 'find_references'
     | 'analyze_imports'
     | 'get_file_structure'
-    | 'run_command'
-    | 'get_type_info'
     | 'search_codebase'
-    | 'apply_fix'
+    // Code intelligence
+    | 'get_diagnostics'
+    | 'format_code'
+    | 'validate_syntax'
+    | 'get_project_info'
+    // Command execution
+    | 'run_command'
+    | 'install_package'
+    | 'run_script'
+    // Verification
+    | 'verify_change'
     | 'rollback_change'
-    | 'verify_change';
+    // Aliases
+    | 'get_type_info'
+    | 'apply_fix';
 
 /**
  * Tool execution result

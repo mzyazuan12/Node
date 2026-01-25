@@ -106,6 +106,12 @@ export interface RepoContext {
         content: string;
     }[];
     eslintConfig?: string;
+    // Extended project information for intelligent code generation
+    projectType?: 'nextjs' | 'react' | 'vue' | 'nuxt' | 'astro' | 'svelte' | 'angular' | 'express' | 'node' | 'static-html' | 'python' | 'unknown';
+    hasTypeScript?: boolean;
+    hasTailwind?: boolean;
+    buildTool?: 'vite' | 'webpack' | 'turbopack' | 'esbuild' | 'rollup' | 'parcel' | 'none' | 'unknown';
+    frameworkVersion?: string;
 }
 
 /**

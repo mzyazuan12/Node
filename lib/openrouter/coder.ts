@@ -1,52 +1,82 @@
 // ============================================
 // Enhanced Coder Agent
 // Stage B: Generate code changes with intelligent debugging
+// World-class prompt engineering for maximum code quality
 // ============================================
 
 import { getOpenRouterClient } from './client';
-import { CoderOutput, PlannerOutput, OpenRouterMessage } from './types';
-import { diagnoseErrors, formatDiagnosisForLLM, generateFixFromDiagnosis, DiagnosisResult } from '../agent';
+import { CoderOutput, PlannerOutput, OpenRouterMessage, RepoContext } from './types';
+import { diagnoseErrors, formatDiagnosisForLLM, DiagnosisResult } from '../agent';
 
-const SYSTEM_PROMPT = `You are an expert software engineer implementing code changes.
+/**
+ * Build dynamic system prompt based on project type
+ */
+function buildSystemPrompt(projectType?: string, hasTypeScript?: boolean): string {
+    const basePrompt = `You are an elite software engineer with exceptional attention to detail. You write production-ready, error-free code.
 
-Your task is to generate the COMPLETE updated file contents for each file that needs modification.
+Your task is to generate COMPLETE file contents. You must be extraordinarily careful to avoid ANY syntax errors, type errors, or linting issues.
 
-CRITICAL RULES:
-1. Output COMPLETE file contents, not diffs or patches
-2. Maintain the existing code style and conventions
-3. Add helpful comments where appropriate
-4. Ensure code is production-ready and type-safe
-5. ALWAYS output valid JSON matching the required schema
-6. If a file is being created, include all necessary imports and boilerplate
+## CRITICAL RULES (NEVER VIOLATE):
 
-For TypeScript/JavaScript:
-- Use proper TypeScript types
-- Follow existing import patterns
-- Maintain consistent formatting
-- Handle null/undefined with optional chaining where appropriate
-- Add type guards for type narrowing when needed
+1. **COMPLETE FILES ONLY** - Output the entire file content, never diffs or patches
+2. **ZERO ERRORS** - Your code must compile and lint without any errors
+3. **PRESERVE STYLE** - Match existing code style, formatting, and conventions exactly
+4. **MINIMAL CHANGES** - Only modify what's necessary, don't refactor unrelated code
+5. **VALID JSON** - Always output valid JSON matching the required schema
+6. **CHECK IMPORTS** - Before adding an import, verify the module/export exists
 
-COMMON PATTERNS TO FOLLOW:
-- Use 'unknown' over 'any' when type is uncertain
-- Use optional chaining (?.) for potentially undefined access
-- Use nullish coalescing (??) for default values
-- Add explicit return types for public functions
-- Destructure with default values where applicable
+## BEFORE WRITING ANY CODE:
 
-NEXT.JS APP ROUTER RULES (CRITICAL):
-- NEVER import Html, Head, Main, or NextScript from 'next/document' - these are for Pages Router only
-- In App Router, the html and body tags go directly in app/layout.tsx
-- Use the Metadata API (export const metadata = {...}) for head tags, NOT next/head
-- Client components MUST have "use client" at the very top of the file
-- Server components are the default - don't add "use server" unless needed
-- Use next/navigation instead of next/router (useRouter, usePathname, useSearchParams)
-- For client-side state/effects, the component must be a client component
-- Layout.tsx wraps children, don't re-render the html/body tags in pages
+1. Analyze existing imports and patterns in the file
+2. Verify that all imports you add actually exist (check file paths, package names)
+3. Ensure types match what's expected (check function signatures, interfaces)
+4. Use optional chaining (?.) for any potentially undefined values
+5. Add proper error handling for async operations
 
-NEXT.JS APP ROUTER LAYOUT PATTERN:
+## TypeScript/JavaScript Best Practices:
+
+- PREFER 'unknown' over 'any' - only use 'any' as absolute last resort
+- USE optional chaining (?.) for property access that might be undefined
+- USE nullish coalescing (??) for default values
+- ADD explicit return types for public/exported functions
+- DESTRUCTURE with default values: \`const { value = 'default' } = props\`
+- AVOID type assertions (as X) unless absolutely necessary
+- USE type guards for narrowing: \`if (typeof x === 'string')\`
+- CHECK array bounds before accessing: \`arr[0] ?? undefined\`
+
+## Import/Export Rules:
+
+- VERIFY imports exist before adding them
+- USE consistent import style (named vs default)
+- GROUP imports: external packages → internal absolute → relative
+- DON'T import non-existent components/functions
+- CHECK file extensions for relative imports in non-TS projects`;
+
+    // Add framework-specific rules
+    let frameworkRules = '';
+    
+    if (projectType === 'nextjs') {
+        frameworkRules = `
+
+## Next.js App Router Rules (CRITICAL):
+
+### FORBIDDEN IMPORTS (will cause build failure):
+- ❌ NEVER: \`import { Html, Head, Main, NextScript } from 'next/document'\`
+- ❌ NEVER: \`import Head from 'next/head'\` in app/ directory
+- ❌ NEVER: \`import { useRouter } from 'next/router'\` in app/ directory
+
+### CORRECT PATTERNS:
+- ✅ USE: Direct <html> and <body> tags in app/layout.tsx
+- ✅ USE: \`export const metadata = { title: '...', description: '...' }\` for SEO
+- ✅ USE: \`import { useRouter, usePathname } from 'next/navigation'\`
+- ✅ USE: \`"use client"\` at the VERY TOP of client components (before imports)
+
+### Layout Pattern:
 \`\`\`tsx
-// app/layout.tsx - CORRECT pattern
+// app/layout.tsx - CORRECT
 import './globals.css'
+
+export const metadata = { title: 'My App', description: '...' }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -57,11 +87,67 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 }
 \`\`\`
 
-NEVER DO THIS:
+### Client Component Pattern:
 \`\`\`tsx
-// WRONG - Html is for Pages Router _document.tsx only
-import { Html, Head } from 'next/document'
-\`\`\``;
+"use client"  // MUST be first line
+
+import { useState } from 'react'
+// ... component with hooks
+\`\`\`
+
+### Server vs Client:
+- Server Components: Default, can fetch data directly, no useState/useEffect
+- Client Components: Need "use client", can use hooks, handle events`;
+    } else if (projectType === 'react') {
+        frameworkRules = `
+
+## React Best Practices:
+
+- USE functional components with hooks
+- FOLLOW React hooks rules (top level, same order)
+- ADD all dependencies to useEffect arrays
+- USE useCallback for event handlers passed to children
+- USE useMemo for expensive computations
+- HANDLE component cleanup in useEffect return
+- USE key prop for lists (never use array index for dynamic lists)`;
+    } else if (projectType === 'vue') {
+        frameworkRules = `
+
+## Vue Best Practices:
+
+- USE Composition API (setup function or <script setup>)
+- USE ref() for primitive values, reactive() for objects
+- USE computed() for derived values
+- USE watch() for side effects
+- HANDLE component lifecycle properly`;
+    } else if (projectType === 'static-html') {
+        frameworkRules = `
+
+## Static HTML/CSS/JS:
+
+- WRITE valid HTML5 markup
+- USE semantic HTML elements (header, nav, main, article, etc.)
+- ENSURE proper CSS selectors and valid property values
+- LINK assets correctly (relative paths)
+- TEST JavaScript syntax before outputting
+- INCLUDE proper DOCTYPE and meta tags`;
+    } else if (projectType === 'python') {
+        frameworkRules = `
+
+## Python Best Practices:
+
+- FOLLOW PEP 8 style guidelines
+- USE type hints for function parameters and returns
+- HANDLE exceptions properly
+- USE meaningful variable names
+- IMPORT at top of file`;
+    }
+
+    return basePrompt + frameworkRules;
+}
+
+// Default system prompt for backwards compatibility
+const SYSTEM_PROMPT = buildSystemPrompt('nextjs', true);
 
 /**
  * Maximum characters per file to prevent token overflow
@@ -119,18 +205,46 @@ function truncateFileContent(content: string, maxChars: number = MAX_FILE_CHARS)
 }
 
 /**
+ * Get the appropriate language tag for a file
+ */
+function getLanguageTag(filePath: string): string {
+    const ext = filePath.split('.').pop()?.toLowerCase() || '';
+    const map: Record<string, string> = {
+        'ts': 'typescript',
+        'tsx': 'tsx',
+        'js': 'javascript',
+        'jsx': 'jsx',
+        'json': 'json',
+        'html': 'html',
+        'htm': 'html',
+        'css': 'css',
+        'scss': 'scss',
+        'less': 'less',
+        'py': 'python',
+        'md': 'markdown',
+        'yaml': 'yaml',
+        'yml': 'yaml',
+        'vue': 'vue',
+        'svelte': 'svelte',
+    };
+    return map[ext] || 'text';
+}
+
+/**
  * Build the user prompt for the coder
  */
 function buildCoderPrompt(
     plan: PlannerOutput,
     fileContents: { path: string; content: string }[],
-    eslintConfig?: string
+    eslintConfig?: string,
+    repoContext?: Partial<RepoContext>
 ): string {
     // Calculate total content size and truncate if needed
     const processedFiles = fileContents.map(f => ({
         path: f.path,
         content: truncateFileContent(f.content),
         originalSize: f.content.length,
+        language: getLanguageTag(f.path),
     }));
 
     const truncatedFiles = processedFiles.filter(f => f.originalSize > MAX_FILE_CHARS);
@@ -142,9 +256,23 @@ function buildCoderPrompt(
         ? `\n**ESLint Config (follow these rules):**\n\`\`\`json\n${eslintConfig.slice(0, 1000)}\n\`\`\``
         : '';
 
+    // Build project context section
+    let projectContext = '';
+    if (repoContext) {
+        const parts: string[] = [];
+        if (repoContext.projectType) parts.push(`Project: ${repoContext.projectType}`);
+        if (repoContext.packageManager) parts.push(`PM: ${repoContext.packageManager}`);
+        if (repoContext.hasTypeScript) parts.push('TypeScript');
+        if (repoContext.hasTailwind) parts.push('Tailwind');
+        if (repoContext.nextRouterType) parts.push(`Next.js ${repoContext.nextRouterType} router`);
+        if (parts.length > 0) {
+            projectContext = `\n**Project:** ${parts.join(' | ')}`;
+        }
+    }
+
     return `## Implementation Plan
 
-**Summary:** ${plan.summary}
+**Summary:** ${plan.summary}${projectContext}
 
 **Files to Modify:**
 ${plan.files_to_modify.map(f => `- ${f.path} (${f.action}): ${f.reason}`).join('\n')}
@@ -157,7 +285,7 @@ ${plan.tests_to_add.map(t => `- ${t.path}: ${t.description}`).join('\n')}` : ''}
 ## Current File Contents
 
 ${processedFiles.map(f => `### ${f.path}
-\`\`\`typescript
+\`\`\`${f.language}
 ${f.content}
 \`\`\``).join('\n\n')}
 
@@ -179,36 +307,45 @@ Generate the COMPLETE updated contents for each file. Respond with JSON matching
 }
 \`\`\`
 
-CRITICAL RULES:
-1. Provide COMPLETE file contents, not patches or diffs
-2. Keep changes MINIMAL - only modify what's necessary
-3. Preserve existing imports, exports, and code structure
-4. If a file was truncated, reconstruct it fully based on visible patterns
-5. Ensure all code is syntactically valid and properly typed
-6. Use optional chaining (?.) for potentially undefined values
-7. Add proper null checks where needed`;
+## CRITICAL REMINDERS:
+
+1. **COMPLETE FILES** - Provide the entire file content, not patches
+2. **VERIFY IMPORTS** - Only import things that exist
+3. **NO SYNTAX ERRORS** - Double-check all brackets, braces, parentheses
+4. **MINIMAL CHANGES** - Only modify what's necessary for the task
+5. **MATCH STYLE** - Follow existing code patterns exactly
+6. **HANDLE NULL** - Use optional chaining (?.) for potentially undefined values
+7. **PROPER TYPES** - Add explicit types, prefer 'unknown' over 'any'`;
 }
 
 /**
  * Generate code changes from a plan
  * Uses high max tokens to prevent truncation of large files
+ * Adapts prompt based on project type for maximum accuracy
  */
 export async function generateCode(
     plan: PlannerOutput,
     fileContents: { path: string; content: string }[],
-    eslintConfig?: string
+    eslintConfig?: string,
+    repoContext?: Partial<RepoContext>
 ): Promise<CoderOutput> {
     const client = getOpenRouterClient();
 
-    const userPrompt = buildCoderPrompt(plan, fileContents, eslintConfig);
+    // Build dynamic system prompt based on project type
+    const systemPrompt = buildSystemPrompt(
+        repoContext?.projectType || 'unknown',
+        repoContext?.hasTypeScript ?? true
+    );
+
+    const userPrompt = buildCoderPrompt(plan, fileContents, eslintConfig, repoContext);
 
     const messages: OpenRouterMessage[] = [
-        { role: 'system', content: SYSTEM_PROMPT },
+        { role: 'system', content: systemPrompt },
         { role: 'user', content: userPrompt },
     ];
 
     // Use higher max tokens to prevent truncation of large code files
-    const { data, usage } = await client.chatJSON<CoderOutput>(messages, {
+    const { data } = await client.chatJSON<CoderOutput>(messages, {
         temperature: 0.1,
         maxTokens: 16384,
     });
@@ -218,7 +355,7 @@ export async function generateCode(
         throw new Error('Invalid coder output structure');
     }
 
-    console.log(`[Coder] Generated ${data.files.length} file edits`);
+    console.log(`[Coder] Generated ${data.files.length} file edits for ${repoContext?.projectType || 'unknown'} project`);
 
     return data;
 }
