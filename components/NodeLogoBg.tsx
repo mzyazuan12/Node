@@ -7,56 +7,56 @@ export function NodeLogoBg() {
   const [mounted, setMounted] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
   const [position, setPosition] = useState({ x: 0, y: 0 });
-  const [velocity, setVelocity] = useState({ x: 0.5, y: 0.3 });
-  const [rotation, setRotation] = useState({ x: 0, y: 0, z: 0 });
-  const containerRef = useRef<HTMLDivElement>(null);
-  const animationRef = useRef<number>();
-
-  const mouseX = useMotionValue(0);
-  const mouseY = useMotionValue(0);
-  const springConfig = { damping: 20, stiffness: 150 };
-  const springX = useSpring(mouseX, springConfig);
-  const springY = useSpring(mouseY, springConfig);
-
-  const rotateX = useTransform(springY, [-200, 200], [25, -25]);
-  const rotateY = useTransform(springX, [-200, 200], [-25, 25]);
-
-  useEffect(() => {
-    setMounted(true);
-    setPosition({ x: Math.random() * 60 + 20, y: Math.random() * 40 + 30 });
-  }, []);
-
-  useEffect(() => {
-    if (!mounted) return;
-
-    const animate = () => {
-      setPosition((prev) => {
-        let newX = prev.x + velocity.x;
-        let newY = prev.y + velocity.y;
-        let newVelX = velocity.x;
-        let newVelY = velocity.y;
-
-        if (newX <= 5 || newX >= 75) {
-          newVelX = -velocity.x * (0.8 + Math.random() * 0.4);
-          newX = Math.max(5, Math.min(75, newX));
-        }
-        if (newY <= 5 || newY >= 75) {
-          newVelY = -velocity.y * (0.8 + Math.random() * 0.4);
-          newY = Math.max(5, Math.min(75, newY));
-        }
-
-        if (newVelX !== velocity.x || newVelY !== velocity.y) {
-          setVelocity({ x: newVelX, y: newVelY });
-        }
-
-        return { x: newX, y: newY };
-      });
-
-      setRotation((prev) => ({
-        x: prev.x + 0.3,
-        y: prev.y + 0.5,
-        z: prev.z + 0.2,
-      }));
+    const [velocity, setVelocity] = useState({ x: 0.15, y: 0.1 });
+    const [rotation, setRotation] = useState({ x: 0, y: 0, z: 0 });
+    const containerRef = useRef<HTMLDivElement>(null);
+    const animationRef = useRef<number>();
+  
+    const mouseX = useMotionValue(0);
+    const mouseY = useMotionValue(0);
+    const springConfig = { damping: 30, stiffness: 60 };
+    const springX = useSpring(mouseX, springConfig);
+    const springY = useSpring(mouseY, springConfig);
+  
+    const rotateX = useTransform(springY, [-200, 200], [25, -25]);
+    const rotateY = useTransform(springX, [-200, 200], [-25, 25]);
+  
+    useEffect(() => {
+      setMounted(true);
+      setPosition({ x: Math.random() * 60 + 20, y: Math.random() * 40 + 30 });
+    }, []);
+  
+    useEffect(() => {
+      if (!mounted) return;
+  
+      const animate = () => {
+        setPosition((prev) => {
+          let newX = prev.x + velocity.x;
+          let newY = prev.y + velocity.y;
+          let newVelX = velocity.x;
+          let newVelY = velocity.y;
+  
+          if (newX <= 5 || newX >= 75) {
+            newVelX = -velocity.x * (0.8 + Math.random() * 0.4);
+            newX = Math.max(5, Math.min(75, newX));
+          }
+          if (newY <= 5 || newY >= 75) {
+            newVelY = -velocity.y * (0.8 + Math.random() * 0.4);
+            newY = Math.max(5, Math.min(75, newY));
+          }
+  
+          if (newVelX !== velocity.x || newVelY !== velocity.y) {
+            setVelocity({ x: newVelX, y: newVelY });
+          }
+  
+          return { x: newX, y: newY };
+        });
+  
+        setRotation((prev) => ({
+          x: prev.x + 0.1,
+          y: prev.y + 0.15,
+          z: prev.z + 0.05,
+        }));
 
       animationRef.current = requestAnimationFrame(animate);
     };
