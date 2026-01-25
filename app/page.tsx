@@ -60,8 +60,12 @@ export default function LandingPage() {
 
       <div className="relative z-20 bg-black">
         <main className="relative z-10">
-          <section className="pt-40 pb-32 px-6">
-            <div className="max-w-7xl mx-auto">
+<section className="pt-40 pb-32 px-6 relative overflow-hidden">
+              <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                <div className="absolute w-[800px] h-[600px] bg-orange-500/10 blur-[150px] rounded-full animate-pulse" style={{ animationDuration: '4s' }} />
+                <div className="absolute w-[600px] h-[400px] bg-orange-400/15 blur-[100px] rounded-full" />
+              </div>
+              <div className="max-w-7xl mx-auto relative z-10">
               <motion.div
                 className="text-center max-w-4xl mx-auto"
                 initial="initial"
@@ -125,13 +129,13 @@ export default function LandingPage() {
 
 <section className="py-32 px-6 bg-black text-white">
               <div className="max-w-7xl mx-auto">
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 lg:gap-24 items-center">
                   <motion.div
                     initial={{ opacity: 0, x: -30 }}
                     whileInView={{ opacity: 1, x: 0 }}
                     viewport={{ once: true }}
                     transition={{ duration: 0.6 }}
-                    className="lg:pl-0"
+                    className="lg:pl-0 lg:pr-4"
                   >
                     <p className="text-sm uppercase tracking-widest text-white/40 mb-4 font-medium">GitHub Integration</p>
                     <h2 className="text-4xl md:text-5xl lg:text-6xl font-bold tracking-tighter text-white leading-[1.1] mb-6">
@@ -150,7 +154,7 @@ export default function LandingPage() {
                     whileInView={{ opacity: 1, x: 0 }}
                     viewport={{ once: true }}
                     transition={{ duration: 0.6, delay: 0.2 }}
-                    className="flex justify-center lg:justify-end lg:pr-0"
+                    className="flex justify-center lg:justify-end lg:pr-0 lg:pl-6"
                   >
                     <GitHubContributionGraph />
                   </motion.div>
