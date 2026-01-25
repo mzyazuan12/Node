@@ -5,21 +5,13 @@ import { motion } from "framer-motion";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { InteractiveNodeBg } from "@/components/InteractiveNodeBg";
+import { SeeItInActionSection } from "@/components/SeeItInActionSection";
 import {
   Github,
-  GitPullRequest,
   ArrowRight,
   Zap,
   Shield,
   Clock,
-  MessageSquare,
-  Bug,
-  Search,
-  Sparkles,
-  PenTool,
-  TestTube,
-  CheckCircle2,
-  Hammer,
 } from "lucide-react";
 
 const fadeInUp = {
@@ -35,14 +27,6 @@ const stagger = {
     }
   }
 };
-
-const LOG_STEPS = [
-  { time: "10:42:01", icon: Search, text: "Analyzing Reddit cluster...", color: "text-primary" },
-  { time: "10:42:05", icon: Sparkles, text: "Generating implementation plan...", color: "text-primary" },
-  { time: "10:42:12", icon: PenTool, text: "AI Coding: modifying components/ui/theme-provider.tsx", color: "text-primary" },
-  { time: "10:42:18", icon: TestTube, text: "Running verification tests...", color: "text-yellow-400" },
-  { time: "10:42:25", icon: CheckCircle2, text: "Tests passed. Opening pull request...", color: "text-green-400" },
-];
 
 export default function LandingPage() {
   return (
@@ -133,142 +117,7 @@ export default function LandingPage() {
           </div>
         </section>
 
-        <section className="py-20 px-6 bg-gradient-to-b from-transparent to-card/50">
-          <div className="max-w-7xl mx-auto">
-            <motion.div
-              className="text-center mb-16"
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-            >
-              <h2 className="text-3xl md:text-4xl font-bold mb-4">See it in action</h2>
-              <p className="text-muted-foreground">From Reddit post to merged PR in minutes</p>
-            </motion.div>
-
-            <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-              {/* Cluster Card */}
-              <motion.div
-                className="xl:col-span-4 rounded-2xl border bg-card overflow-hidden glow-orange"
-                initial={{ opacity: 0, x: -20 }}
-                whileInView={{ opacity: 1, x: 0 }}
-                viewport={{ once: true }}
-              >
-                <div className="p-6">
-                  <div className="flex items-center justify-between mb-6">
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-full bg-reddit flex items-center justify-center shadow-lg shadow-reddit/20">
-                        <MessageSquare className="w-5 h-5 text-white" />
-                      </div>
-                      <div>
-                        <p className="font-bold">r/yourproduct</p>
-                        <p className="text-xs text-muted-foreground">12 similar posts clustered</p>
-                      </div>
-                    </div>
-                    <div className="px-3 py-1.5 rounded-lg bg-severity-high/20 text-severity-high font-bold text-lg">
-                      7.2
-                    </div>
-                  </div>
-                  <div className="space-y-4">
-                    <div className="p-4 rounded-xl bg-muted/30 border border-white/5">
-                      <p className="text-sm text-muted-foreground leading-relaxed italic">
-                        &quot;The dark mode toggle doesn&apos;t persist after refresh. Super annoying to set it every time I open the app...&quot;
-                      </p>
-                    </div>
-                    <div className="flex gap-2">
-                      <span className="px-3 py-1 rounded-full bg-red-500/10 text-red-400 text-xs font-medium border border-red-500/20">Bug</span>
-                      <span className="px-3 py-1 rounded-full bg-orange-500/10 text-orange-400 text-xs font-medium border border-orange-500/20">High Severity</span>
-                    </div>
-                  </div>
-                </div>
-              </motion.div>
-
-              {/* Terminal Logs */}
-              <motion.div
-                className="xl:col-span-4 rounded-2xl border bg-black/40 backdrop-blur-xl overflow-hidden self-stretch"
-                initial={{ opacity: 0, y: 20 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-              >
-                <div className="p-4 border-b border-white/5 flex items-center gap-2">
-                  <div className="flex gap-1.5">
-                    <div className="w-2.5 h-2.5 rounded-full bg-red-500/50" />
-                    <div className="w-2.5 h-2.5 rounded-full bg-yellow-500/50" />
-                    <div className="w-2.5 h-2.5 rounded-full bg-green-500/50" />
-                  </div>
-                  <span className="text-xs font-mono text-muted-foreground ml-2">node-pipeline.log</span>
-                </div>
-                <div className="p-6 font-mono text-xs space-y-3">
-                  {LOG_STEPS.map((step, i) => (
-                    <motion.div
-                      key={i}
-                      initial={{ opacity: 0, x: -10 }}
-                      whileInView={{ opacity: 1, x: 0 }}
-                      viewport={{ once: true }}
-                      transition={{ delay: i * 0.4 }}
-                      className="flex items-start gap-3"
-                    >
-                      <span className="text-white/20 shrink-0">{step.time}</span>
-                      <step.icon className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${step.color}`} />
-                      <span className="text-white/80">{step.text}</span>
-                    </motion.div>
-                  ))}
-                  <motion.div
-                    initial={{ opacity: 0 }}
-                    whileInView={{ opacity: 1 }}
-                    viewport={{ once: true }}
-                    transition={{ delay: 2.5 }}
-                    className="flex items-center gap-2 pt-2"
-                  >
-                    <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
-                    <span className="text-green-400">Pipeline active</span>
-                  </motion.div>
-                </div>
-              </motion.div>
-
-              {/* PR Card */}
-              <motion.div
-                className="xl:col-span-4 rounded-2xl border bg-card overflow-hidden glow-green"
-                initial={{ opacity: 0, x: 20 }}
-                whileInView={{ opacity: 1, x: 0 }}
-                viewport={{ once: true }}
-              >
-                <div className="p-6">
-                  <div className="flex items-center justify-between mb-6">
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-full bg-github flex items-center justify-center shadow-lg shadow-github/20">
-                        <GitPullRequest className="w-5 h-5 text-white" />
-                      </div>
-                      <div>
-                        <p className="font-bold">PR #127</p>
-                        <p className="text-xs text-muted-foreground">fix: persist dark mode preference</p>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="space-y-4">
-                    <div className="font-mono text-[10px] md:text-xs bg-muted/50 rounded-xl p-4 overflow-x-auto border border-white/5">
-                      <pre className="text-green-400 space-y-1">
-                        <code>{`+ localStorage.setItem('theme', mode)
-+ useEffect(() => {
-+   const saved = localStorage.getItem('theme')
-+   if (saved) setTheme(saved)
-+ }, [])`}</code>
-                      </pre>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <div className="flex gap-2">
-                        <span className="px-3 py-1 rounded-full bg-green-500/10 text-green-400 text-xs font-medium border border-green-500/20">+24 -3</span>
-                        <span className="px-3 py-1 rounded-full bg-green-500/10 text-green-400 text-xs font-medium border border-green-500/20">Tests Passing</span>
-                      </div>
-                      <div className="w-8 h-8 rounded-full bg-green-500/20 flex items-center justify-center">
-                        <CheckCircle2 className="w-4 h-4 text-green-400" />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </motion.div>
-            </div>
-          </div>
-        </section>
+        <SeeItInActionSection />
 
         <section className="py-20 px-6">
           <div className="max-w-7xl mx-auto">
