@@ -57,7 +57,7 @@ export default function LandingPage() {
         </div>
       </nav>
 
-      <main>
+      <main className="relative z-10">
         <section className="pt-32 pb-20 px-6">
           <div className="max-w-7xl mx-auto">
             <motion.div
@@ -75,10 +75,25 @@ export default function LandingPage() {
 
               <motion.h1
                 variants={fadeInUp}
-                className="text-5xl md:text-7xl font-bold mb-6 leading-tight"
+                className="text-5xl md:text-7xl font-bold mb-6 leading-tight tracking-tight text-white"
               >
-                Turn Reddit feedback into{" "}
-                <span className="text-gradient">shipped PRs</span>
+                {"Ship user feedback directly to your codebase".split(" ").map((word, i) => (
+                  <motion.span
+                    key={i}
+                    animate={{ 
+                      color: ["rgb(255, 255, 255)", "rgb(249, 115, 22)", "rgb(255, 255, 255)"] 
+                    }}
+                    transition={{
+                      duration: 3,
+                      repeat: Infinity,
+                      delay: i * 0.2,
+                      ease: "easeInOut"
+                    }}
+                    className="inline-block mr-[0.3em]"
+                  >
+                    {word}
+                  </motion.span>
+                ))}
               </motion.h1>
 
               <motion.p
