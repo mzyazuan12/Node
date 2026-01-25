@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { cn } from "@/lib/utils";
@@ -97,12 +98,16 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
         )}
       >
         <div className="p-4 border-b flex items-center justify-between">
-          <Link href="/app/dashboard" className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-orange-500 to-red-600 flex items-center justify-center flex-shrink-0">
-              <Zap className="w-5 h-5 text-white" />
-            </div>
-            {!collapsed && <span className="font-bold text-lg">Node</span>}
-          </Link>
+            <Link href="/app/dashboard" className="flex items-center gap-2 overflow-hidden transition-all duration-300" style={{ width: collapsed ? "40px" : "120px" }}>
+              <Image 
+                src="/file.svg" 
+                alt="Node" 
+                width={120} 
+                height={40} 
+                className="flex-shrink-0"
+                priority
+              />
+            </Link>
           <Button
             variant="ghost"
             size="icon"
@@ -269,13 +274,16 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
               exit={{ x: -300 }}
               className="fixed inset-y-0 left-0 w-64 bg-card border-r z-50 lg:hidden"
             >
-              <div className="p-4 border-b flex items-center justify-between">
-                <Link href="/app/dashboard" className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-orange-500 to-red-600 flex items-center justify-center">
-                    <Zap className="w-5 h-5 text-white" />
-                  </div>
-                  <span className="font-bold text-lg">Node</span>
-                </Link>
+                <div className="p-4 border-b flex items-center justify-between">
+                  <Link href="/app/dashboard" className="flex items-center gap-2">
+                    <Image 
+                      src="/file.svg" 
+                      alt="Node" 
+                      width={120} 
+                      height={40} 
+                      priority
+                    />
+                  </Link>
                 <Button
                   variant="ghost"
                   size="icon"

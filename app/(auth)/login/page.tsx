@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { Button } from "@/components/ui/button";
@@ -51,12 +52,15 @@ export default function LoginPage() {
       <div className="hidden lg:flex lg:w-1/2 relative bg-gradient-to-br from-orange-500/20 via-background to-background">
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_30%,rgba(255,69,0,0.1),transparent_50%)]" />
         <div className="relative z-10 flex flex-col justify-center px-16">
-          <Link href="/" className="flex items-center gap-2 mb-12">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-orange-500 to-red-600 flex items-center justify-center">
-              <Zap className="w-6 h-6 text-white" />
-            </div>
-            <span className="font-bold text-2xl">Node</span>
-          </Link>
+            <Link href="/" className="flex items-center gap-2 mb-12">
+              <Image 
+                src="/file.svg" 
+                alt="Node" 
+                width={120} 
+                height={40} 
+                priority
+              />
+            </Link>
           <h1 className="text-4xl font-bold mb-4">
             Welcome back
           </h1>
@@ -94,14 +98,17 @@ export default function LoginPage() {
             Back to home
           </Link>
 
-          <div className="lg:hidden mb-8">
-            <Link href="/" className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-orange-500 to-red-600 flex items-center justify-center">
-                <Zap className="w-5 h-5 text-white" />
-              </div>
-              <span className="font-bold text-xl">Node</span>
-            </Link>
-          </div>
+            <div className="lg:hidden mb-8">
+              <Link href="/" className="flex items-center gap-2">
+                <Image 
+                  src="/file.svg" 
+                  alt="Node" 
+                  width={120} 
+                  height={40} 
+                  priority
+                />
+              </Link>
+            </div>
 
           <h2 className="text-2xl font-bold mb-2">Sign in to your account</h2>
           <p className="text-muted-foreground mb-8">
