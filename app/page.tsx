@@ -15,7 +15,6 @@ import { RedditIntegrationPreview } from "@/components/RedditIntegrationPreview"
 import {
   Github,
   ArrowRight,
-  Radio,
 } from "lucide-react";
 
 const fadeInUp = {
@@ -150,7 +149,7 @@ export default function LandingPage() {
                     whileInView={{ opacity: 1, x: 0 }}
                     viewport={{ once: true }}
                     transition={{ duration: 0.6, delay: 0.2 }}
-                    className="flex justify-center lg:justify-end"
+                    className="flex justify-center lg:justify-end lg:pl-16"
                   >
                     <GitHubContributionGraph />
                   </motion.div>
@@ -158,29 +157,39 @@ export default function LandingPage() {
               </div>
             </section>
 
-            <section className="py-32 px-6 bg-white text-black">
-              <div className="max-w-7xl mx-auto">
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-16 items-center">
+            <section className="relative">
+              <div className="grid grid-cols-1 lg:grid-cols-2">
+                <div className="bg-black py-32 px-6 lg:px-12 relative overflow-hidden order-2 lg:order-1">
+                  <div 
+                    className="absolute inset-0 pointer-events-none"
+                    style={{
+                      background: "radial-gradient(ellipse at center, transparent 40%, rgba(0,0,0,0.9) 100%)",
+                    }}
+                  />
                   <motion.div
                     initial={{ opacity: 0, x: -30 }}
                     whileInView={{ opacity: 1, x: 0 }}
                     viewport={{ once: true }}
                     transition={{ duration: 0.6 }}
-                    className="order-2 lg:order-1"
+                    className="relative z-10 flex justify-center lg:justify-end lg:pr-8"
                   >
                     <RedditIntegrationPreview />
                   </motion.div>
-                  
+                </div>
+                
+                <div className="bg-white py-32 px-6 lg:px-12 order-1 lg:order-2">
                   <motion.div
                     initial={{ opacity: 0, x: 30 }}
                     whileInView={{ opacity: 1, x: 0 }}
                     viewport={{ once: true }}
                     transition={{ duration: 0.6, delay: 0.2 }}
-                    className="order-1 lg:order-2"
+                    className="max-w-lg lg:pl-8"
                   >
                     <div className="flex items-center gap-3 mb-4">
                       <div className="w-10 h-10 rounded-lg bg-[#FF4500] flex items-center justify-center">
-                        <Radio className="w-5 h-5 text-white" />
+                        <svg className="w-6 h-6 text-white" viewBox="0 0 24 24" fill="currentColor">
+                          <path d="M12 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0zm5.01 4.744c.688 0 1.25.561 1.25 1.249a1.25 1.25 0 0 1-2.498.056l-2.597-.547-.8 3.747c1.824.07 3.48.632 4.674 1.488.308-.309.73-.491 1.207-.491.968 0 1.754.786 1.754 1.754 0 .716-.435 1.333-1.01 1.614a3.111 3.111 0 0 1 .042.52c0 2.694-3.13 4.87-7.004 4.87-3.874 0-7.004-2.176-7.004-4.87 0-.183.015-.366.043-.534A1.748 1.748 0 0 1 4.028 12c0-.968.786-1.754 1.754-1.754.463 0 .898.196 1.207.49 1.207-.883 2.878-1.43 4.744-1.487l.885-4.182a.342.342 0 0 1 .14-.197.35.35 0 0 1 .238-.042l2.906.617a1.214 1.214 0 0 1 1.108-.701zM9.25 12C8.561 12 8 12.562 8 13.25c0 .687.561 1.248 1.25 1.248.687 0 1.248-.561 1.248-1.249 0-.688-.561-1.249-1.249-1.249zm5.5 0c-.687 0-1.248.561-1.248 1.25 0 .687.561 1.248 1.249 1.248.688 0 1.249-.561 1.249-1.249 0-.687-.562-1.249-1.25-1.249zm-5.466 3.99a.327.327 0 0 0-.231.094.33.33 0 0 0 0 .463c.842.842 2.484.913 2.961.913.477 0 2.105-.056 2.961-.913a.361.361 0 0 0 .029-.463.33.33 0 0 0-.464 0c-.547.533-1.684.73-2.512.73-.828 0-1.979-.196-2.512-.73a.326.326 0 0 0-.232-.095z"/>
+                        </svg>
                       </div>
                       <p className="text-sm uppercase tracking-widest text-black/40 font-medium">Reddit Monitoring</p>
                     </div>
