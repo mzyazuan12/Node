@@ -138,21 +138,18 @@ export default function LandingPage() {
               transition={{ delay: 0.4 }}
             >
               <StepCard
-                number={1}
                 icon={<Radio className="w-8 h-8" />}
                 title="Listen"
                 description="Connect your subreddits and keywords. Our AI monitors discussions 24/7, catching every piece of feedback."
                 color="orange"
               />
               <StepCard
-                number={2}
                 icon={<Layers className="w-8 h-8" />}
                 title="Cluster"
                 description="Similar feedback gets grouped automatically. Each cluster is scored by severity and assigned a type: Bug, Feature, or UX."
                 color="blue"
               />
               <StepCard
-                number={3}
                 icon={<GitPullRequest className="w-8 h-8" />}
                 title="PR"
                 description="One click to generate a pull request. Our AI writes the code, tests, and opens a PR in your repository."
@@ -382,13 +379,11 @@ export default function LandingPage() {
 }
 
 function StepCard({
-  number,
   icon,
   title,
   description,
   color
 }: {
-  number: number;
   icon: React.ReactNode;
   title: string;
   description: string;
@@ -402,20 +397,21 @@ function StepCard({
 
   return (
     <motion.div
-      className="relative group"
-      whileHover={{ y: -4 }}
-      transition={{ duration: 0.2 }}
+      className="relative group h-full"
+      whileHover={{ y: -8 }}
+      transition={{ type: "spring", stiffness: 300, damping: 20 }}
     >
-      <div className="absolute -inset-px bg-gradient-to-b from-white/10 to-transparent rounded-2xl opacity-0 group-hover:opacity-100 transition-opacity" />
-      <div className="relative rounded-2xl border bg-card p-8 h-full">
-        <div className="flex items-center gap-4 mb-6">
-          <div className={`w-14 h-14 rounded-xl bg-gradient-to-br ${colorClasses[color].split(" ")[0]} ${colorClasses[color].split(" ")[1]} flex items-center justify-center text-white`}>
-            {icon}
-          </div>
-          <span className="text-6xl font-bold text-muted/20">{number}</span>
+      <div className={`absolute -inset-px bg-gradient-to-br ${colorClasses[color].split(" ")[0]} ${colorClasses[color].split(" ")[1]} rounded-2xl opacity-0 group-hover:opacity-10 transition-opacity blur-xl`} />
+      <div className="relative rounded-2xl border bg-card p-8 h-full flex flex-col items-center text-center">
+        <div className={`w-20 h-20 rounded-2xl bg-gradient-to-br ${colorClasses[color].split(" ")[0]} ${colorClasses[color].split(" ")[1]} flex items-center justify-center text-white mb-6 shadow-2xl`}>
+          {icon}
         </div>
-        <h3 className="text-xl font-semibold mb-3">{title}</h3>
-        <p className="text-muted-foreground leading-relaxed">{description}</p>
+        <h3 className="text-2xl font-bold mb-4 bg-clip-text text-transparent bg-gradient-to-b from-white to-white/60">
+          {title}
+        </h3>
+        <p className="text-muted-foreground leading-relaxed text-lg">
+          {description}
+        </p>
       </div>
     </motion.div>
   );
