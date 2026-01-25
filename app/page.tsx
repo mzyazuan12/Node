@@ -9,6 +9,7 @@ import { motion } from "framer-motion";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { InteractiveNodeBg } from "@/components/InteractiveNodeBg";
+import { NodeLogoBg } from "@/components/NodeLogoBg";
 import { SeeItInActionSection, NodeTextReveal } from "@/components/SeeItInActionSection";
 import {
   Github,
@@ -60,9 +61,10 @@ export default function LandingPage() {
       </nav>
 
       <div className="relative z-20 bg-black">
-        <main className="relative z-10">
-          <section className="pt-40 pb-32 px-6">
-            <div className="max-w-7xl mx-auto">
+          <main className="relative z-10">
+            <section className="pt-40 pb-32 px-6 relative overflow-hidden">
+              <NodeLogoBg />
+              <div className="max-w-7xl mx-auto relative z-10">
               <motion.div
                 className="text-center max-w-4xl mx-auto"
                 initial="initial"
