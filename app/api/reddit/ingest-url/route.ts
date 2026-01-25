@@ -17,7 +17,7 @@ interface IngestResult {
 export async function POST(request: NextRequest) {
     try {
         const body = await request.json();
-        const { projectId, url, maxComments, runClustering = true } = body;
+        const { projectId, url, maxComments, runClustering = true, resync = false } = body;
 
         // Validate required fields
         if (!projectId) {
@@ -43,11 +43,12 @@ export async function POST(request: NextRequest) {
             );
         }
 
-        console.log(`[API] Ingesting thread URL: ${url} for project: ${projectId}`);
+        console.log(`[API] Ingesting thread URL: ${url} for project: ${projectId}${resync ? ' (resync mode)' : ''}`);
         console.log(`[API] Max comments: ${maxComments || 500}`);
 
         const result = await ingestThreadUrl(projectId, url, {
             maxComments: maxComments || 500,
+            resync: resync,
         });
 
         if (!result.success) {

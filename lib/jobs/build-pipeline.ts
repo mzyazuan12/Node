@@ -9,14 +9,23 @@ import { createAdminClient } from '@/lib/supabase/server';
 import { createSandbox, type LogCallback } from '@/lib/sandbox';
 import { generatePlan, generateCode, generateFix, type ClusterContext, type RepoContext } from '@/lib/openrouter';
 import { GitHubClient, generatePRTitle, generatePRBody } from '@/lib/github/client';
-import type { Cluster } from '@/lib/types';
+import type { ClusterDetail } from '@/lib/types';
 
 const MAX_FIX_ITERATIONS = 2;
 
+interface PrimaryComment {
+    id: string;
+    author: string;
+    content: string;
+    upvotes: number;
+}
+
 /**
  * Run the full build pipeline for a build job
+ * @param buildId - The build job ID
+ * @param overridePrimaryComment - Optional comment to use as the primary requirement instead of the top upvoted
  */
-export async function runFullBuildPipeline(buildId: string): Promise<void> {
+export async function runFullBuildPipeline(buildId: string, overridePrimaryComment?: PrimaryComment): Promise<void> {
     console.log(`[Pipeline] Starting build: ${buildId}`);
 
     // Get build job with project and cluster info
@@ -85,7 +94,7 @@ export async function runFullBuildPipeline(buildId: string): Promise<void> {
         await updateStatus(buildId, 'planning', log);
 
         const repoContext = await sandbox.getRepoContext();
-        const clusterContext = buildClusterContext(cluster);
+        const clusterContext = buildClusterContext(cluster, overridePrimaryComment);
 
         log('Generating implementation plan...', 'info');
         const plan = await generatePlan(clusterContext, repoContext);
@@ -231,21 +240,36 @@ async function updateStatus(
 
 /**
  * Build cluster context for planning
+ * Keeps context minimal and focused for simpler, safer code changes
+ * Uses the highest upvoted comment as the primary requirement (PRD)
+ * @param cluster - The cluster detail
+ * @param overridePrimaryComment - Optional comment to use instead of top upvoted
  */
-function buildClusterContext(cluster: Cluster): ClusterContext {
+function buildClusterContext(cluster: ClusterDetail, overridePrimaryComment?: PrimaryComment): ClusterContext {
+    // Use override comment if provided, otherwise use top upvoted comment
+    const topComment = overridePrimaryComment || cluster.topComments?.[0];
+    
     return {
         id: cluster.id,
         title: cluster.title,
-        summary: cluster.summary,
+        // Keep summary concise
+        summary: cluster.summary.length > 300 ? cluster.summary.substring(0, 300) + '...' : cluster.summary,
         type: cluster.type,
         severity: cluster.severity,
-        reproSteps: cluster.reproSteps,
-        acceptanceCriteria: cluster.acceptanceCriteria,
+        // Limit repro steps to avoid overwhelming the planner
+        reproSteps: (cluster.reproSteps || []).slice(0, 5),
+        acceptanceCriteria: (cluster.acceptanceCriteria || []).slice(0, 3),
         evidence: {
             posts: cluster.posts,
-            comments: cluster.comments,
+            comments: Math.min(cluster.comments, 10), // Don't overwhelm with comment count
             engagement: cluster.engagement,
             subreddit: cluster.subreddit,
         },
+        // Primary requirement from selected comment
+        primaryRequirement: topComment ? {
+            content: topComment.content,
+            author: topComment.author,
+            upvotes: topComment.upvotes,
+        } : undefined,
     };
 }

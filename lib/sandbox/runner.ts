@@ -254,11 +254,19 @@ export class SandboxRunner {
 
     /**
      * Push branch to remote
+     * Uses force push to handle cases where the remote branch already exists
      */
     async push(branchName: string): Promise<void> {
         this.onLog('Pushing to remote...', 'info');
 
-        const result = await this.runCommand('git', ['push', '-u', 'origin', branchName]);
+        // First try a normal push
+        let result = await this.runCommand('git', ['push', '-u', 'origin', branchName]);
+
+        // If push failed due to remote having different commits, force push
+        if (!result.success && result.stderr.includes('fetch first')) {
+            this.onLog('Remote branch has diverged, force pushing...', 'warning');
+            result = await this.runCommand('git', ['push', '-u', 'origin', branchName, '--force']);
+        }
 
         if (!result.success) {
             throw new Error(`Push failed: ${result.stderr}`);

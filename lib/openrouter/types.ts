@@ -123,4 +123,10 @@ export interface ClusterContext {
         engagement: number;
         subreddit: string;
     };
+    // Primary requirement based on top upvoted comment
+    primaryRequirement?: {
+        content: string;
+        author: string;
+        upvotes: number;
+    };
 }

@@ -157,11 +157,15 @@ export function useBuild(buildId: string) {
     return useFetch<BuildJob>(`/api/build/${buildId}`);
 }
 
-export async function startBuild(projectId: string, clusterId: string) {
+export async function startBuild(
+    projectId: string,
+    clusterId: string,
+    primaryComment?: { id: string; author: string; content: string; upvotes: number }
+) {
     const response = await fetch('/api/build', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ projectId, clusterId }),
+        body: JSON.stringify({ projectId, clusterId, primaryComment }),
     });
     return response.json() as Promise<ApiResponse<BuildJob>>;
 }
@@ -178,6 +182,7 @@ export function useBuildLogs(buildId: string, polling = false) {
     const [logs, setLogs] = useState<BuildLog[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
+    const [hasMore, setHasMore] = useState(true);
 
     useEffect(() => {
         let isMounted = true;
@@ -193,12 +198,28 @@ export function useBuildLogs(buildId: string, polling = false) {
                 }
 
                 if (isMounted) {
-                    setLogs(result.data.logs);
+                    // Only update logs if there are new ones (prevents re-render)
+                    setLogs(prevLogs => {
+                        const newLogs = result.data.logs;
+                        if (newLogs.length !== prevLogs.length) {
+                            return newLogs;
+                        }
+                        // Compare last log to detect changes
+                        if (newLogs.length > 0 && prevLogs.length > 0) {
+                            const lastNew = newLogs[newLogs.length - 1];
+                            const lastOld = prevLogs[prevLogs.length - 1];
+                            if (lastNew.message !== lastOld.message) {
+                                return newLogs;
+                            }
+                        }
+                        return prevLogs;
+                    });
+                    setHasMore(result.data.hasMore);
                     setLoading(false);
 
                     // Poll if build is still in progress
                     if (polling && result.data.hasMore) {
-                        timeoutId = setTimeout(fetchLogs, 2000);
+                        timeoutId = setTimeout(fetchLogs, 1500);
                     }
                 }
             } catch (err) {
@@ -217,7 +238,7 @@ export function useBuildLogs(buildId: string, polling = false) {
         };
     }, [buildId, polling]);
 
-    return { logs, loading, error };
+    return { logs, loading, error, hasMore };
 }
 
 // ---------- GitHub ----------
@@ -308,5 +329,17 @@ export async function generateClusters(projectId: string) {
         body: JSON.stringify({ projectId }),
     });
     return response.json();
+}
+
+// ---------- Cluster Resync ----------
+export async function resyncCluster(clusterId: string) {
+    const response = await fetch(`/api/clusters/${clusterId}/resync`, {
+        method: 'POST',
+    });
+    return response.json() as Promise<ApiResponse<{
+        commentsUpdated: number;
+        clustersRegenerated: number;
+        threadUrl: string;
+    }>>;
 }
 

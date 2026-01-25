@@ -104,6 +104,12 @@ ${cluster.acceptanceCriteria.map(c => `- ${c}`).join('\n')}` : ''}
 - ${cluster.evidence.engagement} total engagement
 - Source: ${cluster.evidence.subreddit}
 
+${cluster.primaryRequirement ? `**Primary Requirement (Top Voted):**
+> "${cluster.primaryRequirement.content}"
+> — u/${cluster.primaryRequirement.author} (${cluster.primaryRequirement.upvotes} upvotes)
+
+⚠️ This is the highest-upvoted user suggestion and should be treated as the PRIMARY requirement for this implementation.` : ''}
+
 ## Repository Context
 
 **Package Manager:** ${repo.packageManager}

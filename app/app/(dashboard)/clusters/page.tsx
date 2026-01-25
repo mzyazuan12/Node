@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -18,6 +19,7 @@ import {
 import { Slider } from "@/components/ui/slider";
 import { cn } from "@/lib/utils";
 import { useProjects } from "@/lib/contexts/project-context";
+import { startBuild, createIssue } from "@/lib/hooks";
 import {
   Search,
   SlidersHorizontal,
@@ -31,10 +33,12 @@ import {
   Hammer,
   RefreshCw,
   Layers,
+  Loader2,
 } from "lucide-react";
 import { Cluster } from "@/lib/types";
 
 export default function ClustersPage() {
+  const router = useRouter();
   const [clusters, setClusters] = useState<Cluster[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -43,8 +47,49 @@ export default function ClustersPage() {
   const [sortBy, setSortBy] = useState("severity");
   const [severityRange, setSeverityRange] = useState([0, 10]);
   const [showFilters, setShowFilters] = useState(false);
+  const [buildingClusterId, setBuildingClusterId] = useState<string | null>(null);
+  const [creatingIssueId, setCreatingIssueId] = useState<string | null>(null);
 
   const { selectedProjectId } = useProjects();
+
+  const handleBuildPR = async (cluster: Cluster) => {
+    if (!selectedProjectId) return;
+
+    setBuildingClusterId(cluster.id);
+    try {
+      const result = await startBuild(selectedProjectId, cluster.id);
+      if (result.success && result.data) {
+        router.push(`/app/builds/${result.data.id}`);
+      } else {
+        alert(result.error || 'Failed to start build');
+      }
+    } catch (err) {
+      console.error('Build error:', err);
+      alert('Failed to start build');
+    } finally {
+      setBuildingClusterId(null);
+    }
+  };
+
+  const handleCreateIssue = async (cluster: Cluster) => {
+    if (!selectedProjectId) return;
+
+    setCreatingIssueId(cluster.id);
+    try {
+      const result = await createIssue(cluster.id, selectedProjectId);
+      if (result.success) {
+        alert('GitHub issue created successfully!');
+        fetchClusters(); // Refresh to show issue link
+      } else {
+        alert(result.error || 'Failed to create issue');
+      }
+    } catch (err) {
+      console.error('Issue error:', err);
+      alert('Failed to create issue');
+    } finally {
+      setCreatingIssueId(null);
+    }
+  };
 
   const fetchClusters = useCallback(async () => {
     if (!selectedProjectId) {
@@ -321,12 +366,35 @@ export default function ClustersPage() {
                       </div>
 
                       <div className="flex items-center gap-2 mt-4">
-                        <Button size="sm" variant="outline">
-                          <Github className="w-4 h-4 mr-2" />
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            handleCreateIssue(cluster);
+                          }}
+                          disabled={creatingIssueId === cluster.id}
+                        >
+                          {creatingIssueId === cluster.id ? (
+                            <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                          ) : (
+                            <Github className="w-4 h-4 mr-2" />
+                          )}
                           Create Issue
                         </Button>
-                        <Button size="sm">
-                          <Hammer className="w-4 h-4 mr-2" />
+                        <Button
+                          size="sm"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            handleBuildPR(cluster);
+                          }}
+                          disabled={buildingClusterId === cluster.id}
+                        >
+                          {buildingClusterId === cluster.id ? (
+                            <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                          ) : (
+                            <Hammer className="w-4 h-4 mr-2" />
+                          )}
                           Build PR
                         </Button>
                       </div>

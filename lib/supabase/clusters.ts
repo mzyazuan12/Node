@@ -123,7 +123,8 @@ interface ClusterGroup {
 
 /**
  * Group feedback items into clusters
- * Only creates clusters based on POSTS - comments are associated with their parent posts
+ * Creates clusters based on POSTS only - comments are stored as supporting context
+ * Each post becomes its own cluster for simplicity (reduces complexity of changes)
  */
 function groupIntoClusters(items: FeedbackItem[], similarityThreshold = 0.3): ClusterGroup[] {
     const clusters: ClusterGroup[] = [];
@@ -142,86 +143,60 @@ function groupIntoClusters(items: FeedbackItem[], similarityThreshold = 0.3): Cl
         commentsByParent.set(parentId, existing);
     }
 
-    // Sort posts by score to prioritize popular items as cluster seeds
+    // Sort posts by score to prioritize popular items
     const sortedPosts = [...posts].sort((a, b) => (b.score || 0) - (a.score || 0));
 
+    // Each post gets its own cluster (simpler, cleaner changes)
     for (const post of sortedPosts) {
         if (assigned.has(post.id)) continue;
-
-        // Start cluster with this post
-        const clusterItems: FeedbackItem[] = [post];
         assigned.add(post.id);
 
-        // Add associated comments to this cluster
+        // Get associated comments for this post (for AI context only)
         const postComments = commentsByParent.get(post.external_id) || [];
+        
+        // Mark comments as assigned so they're not orphaned
         for (const comment of postComments) {
-            if (!assigned.has(comment.id)) {
-                clusterItems.push(comment);
-                assigned.add(comment.id);
-            }
+            assigned.add(comment.id);
         }
 
-        const seedText = `${post.title || ''} ${post.body || ''}`;
+        // Only use the post text for type detection (simpler)
+        const postText = `${post.title || ''} ${post.body || ''}`;
+        const type = detectType(postText);
 
-        // Find similar posts
-        for (const candidate of sortedPosts) {
-            if (assigned.has(candidate.id)) continue;
+        const title = post.title || postText.substring(0, 80) || 'Untitled cluster';
+        
+        // Create a focused summary based on the post
+        const summary = `User feedback: ${postText.substring(0, 200)}${postText.length > 200 ? '...' : ''}`;
 
-            const candidateText = `${candidate.title || ''} ${candidate.body || ''}`;
-            const similarity = textSimilarity(seedText, candidateText);
-
-            if (similarity >= similarityThreshold) {
-                clusterItems.push(candidate);
-                assigned.add(candidate.id);
-                
-                // Also add comments from similar posts
-                const candidateComments = commentsByParent.get(candidate.external_id) || [];
-                for (const comment of candidateComments) {
-                    if (!assigned.has(comment.id)) {
-                        clusterItems.push(comment);
-                        assigned.add(comment.id);
-                    }
-                }
-            }
-        }
-
-        // Always create a cluster for a post (even single posts with low score)
-        const allText = clusterItems.map(i => `${i.title || ''} ${i.body || ''}`).join(' ');
-        const type = detectType(allText);
-
-        const title = post.title || allText.substring(0, 80) || 'Untitled cluster';
-        const postCount = clusterItems.filter(i => i.type === 'post').length;
-        const commentCount = clusterItems.filter(i => i.type === 'comment').length;
-        const summary = `${postCount} post(s) and ${commentCount} comment(s) about ${type === 'bug' ? 'a bug' : type === 'feature' ? 'a feature request' : 'a UX issue'}.`;
-
+        // Include only the post and top 3 most upvoted comments
+        const topComments = postComments
+            .sort((a, b) => (b.score || 0) - (a.score || 0))
+            .slice(0, 3);
+        
         clusters.push({
-            items: clusterItems,
+            items: [post, ...topComments],
             type,
             title,
             summary,
         });
     }
 
-    // Handle orphan comments (comments without a parent post in our dataset)
-    // Group them together if they have meaningful content
+    // Handle orphan comments - group actionable ones into a single cluster
     const orphanComments = comments.filter(c => !assigned.has(c.id));
-    if (orphanComments.length > 0) {
-        // Only create cluster for orphan comments if they have actionable feedback
-        const actionableOrphans = orphanComments.filter(c => 
-            c.body && c.body.length > 20 && (c.score || 0) >= 1
-        );
+    const actionableOrphans = orphanComments.filter(c => 
+        c.body && c.body.length > 50 && (c.score || 0) >= 3
+    );
+    
+    if (actionableOrphans.length > 0) {
+        const allText = actionableOrphans.map(c => c.body || '').join(' ');
+        const type = detectType(allText);
         
-        if (actionableOrphans.length > 0) {
-            const allText = actionableOrphans.map(c => c.body || '').join(' ');
-            const type = detectType(allText);
-            
-            clusters.push({
-                items: actionableOrphans,
-                type,
-                title: actionableOrphans[0]?.body?.substring(0, 80) || 'User feedback',
-                summary: `${actionableOrphans.length} comment(s) with user feedback.`,
-            });
-        }
+        clusters.push({
+            items: actionableOrphans.slice(0, 5), // Limit to top 5 orphan comments
+            type,
+            title: actionableOrphans[0]?.body?.substring(0, 80) || 'User feedback',
+            summary: `Standalone feedback from ${actionableOrphans.length} user comment(s).`,
+        });
     }
 
     return clusters;
@@ -231,6 +206,7 @@ function groupIntoClusters(items: FeedbackItem[], similarityThreshold = 0.3): Cl
 
 /**
  * Generate AI-powered summary, repro steps, and acceptance criteria for a cluster
+ * Focuses on the main post and uses comments only as supporting context
  */
 async function generateAISummary(
     title: string,
@@ -240,32 +216,46 @@ async function generateAISummary(
     try {
         const client = getOpenRouterClient();
         
-        // Build context from feedback items
-        const feedbackContext = items.map(item => {
-            if (item.type === 'post') {
-                return `[POST] "${item.title || 'Untitled'}": ${item.body?.substring(0, 500) || 'No content'} (${item.score} upvotes)`;
-            } else {
-                return `[COMMENT] by ${item.author}: ${item.body?.substring(0, 300) || 'No content'} (${item.score} upvotes)`;
-            }
-        }).join('\n\n');
+        // Separate posts and comments
+        const posts = items.filter(i => i.type === 'post');
+        const comments = items.filter(i => i.type === 'comment');
+        
+        // Build focused context - prioritize the main post
+        const mainPost = posts[0];
+        let feedbackContext = '';
+        
+        if (mainPost) {
+            feedbackContext = `## Main Issue:
+Title: "${mainPost.title || 'Untitled'}"
+Content: ${mainPost.body?.substring(0, 600) || 'No content'}
+Upvotes: ${mainPost.score || 0}`;
+        }
+        
+        // Add only top 2 comments as supporting context
+        if (comments.length > 0) {
+            const topComments = comments.slice(0, 2);
+            feedbackContext += `\n\n## Supporting Comments:`;
+            topComments.forEach((c, i) => {
+                feedbackContext += `\n${i + 1}. "${c.body?.substring(0, 150) || 'No content'}..." (${c.score || 0} upvotes)`;
+            });
+        }
 
         const prompt = `You are analyzing user feedback from Reddit about a software product.
 
 ## Feedback Type: ${type.toUpperCase()}
 ## Title: ${title}
 
-## User Feedback:
 ${feedbackContext}
 
 ## Task:
-Analyze this feedback and provide:
-1. A concise summary (2-3 sentences) of what users are experiencing or requesting
-2. If this is a bug, provide reproduction steps. If it's a feature/UX request, provide implementation steps.
-3. Acceptance criteria for resolving this feedback
+Based on this feedback, provide:
+1. A concise summary (1-2 sentences) of the core issue or request
+2. ${type === 'bug' ? 'Reproduction steps (3-5 steps max)' : 'Implementation steps (3-5 steps max)'}
+3. Acceptance criteria (3 items max)
 
-Respond with JSON in this exact format:
+Keep your response focused and actionable. Respond with JSON:
 {
-  "summary": "Clear, actionable summary of the feedback",
+  "summary": "Clear, concise summary",
   "reproSteps": ["Step 1", "Step 2", "Step 3"],
   "acceptanceCriteria": ["Criteria 1", "Criteria 2", "Criteria 3"]
 }`;
@@ -275,28 +265,27 @@ Respond with JSON in this exact format:
             reproSteps: string[];
             acceptanceCriteria: string[];
         }>([
-            { role: 'system', content: 'You are a product analyst that summarizes user feedback into actionable insights. Always respond with valid JSON.' },
+            { role: 'system', content: 'You are a product analyst that summarizes user feedback into actionable insights. Be concise and focused. Always respond with valid JSON.' },
             { role: 'user', content: prompt },
         ], {
             temperature: 0.3,
-            maxTokens: 1024,
+            maxTokens: 800,
         });
 
         console.log('[CLUSTER] AI summary generated successfully');
         
         return {
             summary: data.summary || `User feedback about ${type}.`,
-            reproSteps: data.reproSteps || [],
-            acceptanceCriteria: data.acceptanceCriteria || [],
+            reproSteps: (data.reproSteps || []).slice(0, 5), // Limit to 5 steps
+            acceptanceCriteria: (data.acceptanceCriteria || []).slice(0, 3), // Limit to 3 criteria
         };
     } catch (error) {
         console.error('[CLUSTER] AI summary generation failed:', error);
         // Fallback to basic summary
-        const postCount = items.filter(i => i.type === 'post').length;
-        const commentCount = items.filter(i => i.type === 'comment').length;
+        const mainPost = items.find(i => i.type === 'post');
         return {
-            summary: `${postCount} post(s) and ${commentCount} comment(s) about ${type === 'bug' ? 'a bug' : type === 'feature' ? 'a feature request' : 'a UX issue'}.`,
-            reproSteps: [],
+            summary: mainPost?.body?.substring(0, 150) || `User feedback about ${type === 'bug' ? 'a bug' : type === 'feature' ? 'a feature request' : 'a UX issue'}.`,
+            reproSteps: type === 'bug' ? ['N/A - This is a feature/UX request, not a bug. No reproduction steps are applicable.'] : [],
             acceptanceCriteria: [],
         };
     }
@@ -359,6 +348,9 @@ export async function clusterProject(projectId: string): Promise<Cluster[]> {
         console.log(`[CLUSTER] Generating AI summary for: ${group.title.substring(0, 50)}...`);
         const aiResult = await generateAISummary(group.title, group.type, group.items);
 
+        // Get subreddit from the first item
+        const subreddit = group.items[0]?.subreddit || 'unknown';
+
         // Insert cluster
         const { data: cluster, error: clusterError } = await supabase
             .from('clusters')
@@ -371,6 +363,7 @@ export async function clusterProject(projectId: string): Promise<Cluster[]> {
                 status: 'open',
                 repro_steps: aiResult.reproSteps,
                 acceptance_criteria: aiResult.acceptanceCriteria,
+                subreddit: subreddit,
             })
             .select()
             .single();
@@ -412,7 +405,7 @@ export async function clusterProject(projectId: string): Promise<Cluster[]> {
             comments: totalComments,
             engagement: totalEngagement,
             time: getRelativeTime(cluster.created_at),
-            subreddit: `r/${group.items[0]?.subreddit || 'unknown'}`,
+            subreddit: `r/${subreddit}`,
             createdAt: cluster.created_at,
             updatedAt: cluster.updated_at,
         });
@@ -485,7 +478,7 @@ export async function getClusters(
         comments: 0, // Would need join to calculate
         engagement: 0, // Would need join to calculate
         time: getRelativeTime(c.created_at),
-        subreddit: 'r/unknown', // Would need join to get
+        subreddit: c.subreddit ? `r/${c.subreddit}` : 'r/unknown',
         createdAt: c.created_at,
         updatedAt: c.updated_at,
     }));
@@ -550,7 +543,7 @@ export async function getClusterDetail(clusterId: string): Promise<ClusterDetail
         comments: comments.length,
         engagement: totalScore,
         time: getRelativeTime(cluster.created_at),
-        subreddit: `r/${feedbackItems[0]?.subreddit || 'unknown'}`,
+        subreddit: cluster.subreddit ? `r/${cluster.subreddit}` : `r/${feedbackItems[0]?.subreddit || 'unknown'}`,
         createdAt: cluster.created_at,
         updatedAt: cluster.updated_at,
         feedbackItems: feedbackItems.map(f => ({
