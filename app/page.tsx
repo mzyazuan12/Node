@@ -81,13 +81,6 @@ export default function LandingPage() {
               animate="animate"
               variants={stagger}
             >
-              <motion.div variants={fadeInUp} className="mb-6">
-                <span className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-orange-500/10 text-orange-400 text-sm font-medium border border-orange-500/20">
-                  <Radio className="w-4 h-4" />
-                  Now listening to Reddit
-                </span>
-              </motion.div>
-
               <motion.h1
                 variants={fadeInUp}
                 className="text-5xl md:text-7xl font-bold mb-6 leading-tight tracking-tight text-white"
