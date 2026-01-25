@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="40" height="40">
+  <defs>
+    <!-- Neon glow filter -->
+    <filter id="nodeGlow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="2.5" result="b1"/>
+      <feGaussianBlur stdDeviation="8" result="b2"/>
+      <feMerge>
+        <feMergeNode in="b2"/>
+        <feMergeNode in="b1"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+  
+  <!-- Central circle (larger) -->
+  <circle cx="50" cy="50" r="14" fill="#ff9f1a" filter="url(#nodeGlow)" opacity="0.95"/>
+  
+  <!-- Top circle -->
+  <circle cx="50" cy="18" r="7" fill="#ff9f1a" filter="url(#nodeGlow)" opacity="0.95"/>
+  <line x1="50" y1="36" x2="50" y2="25" stroke="#ff9f1a" stroke-width="4" stroke-linecap="round" filter="url(#nodeGlow)" opacity="0.95"/>
+  
+  <!-- Right circle -->
+  <circle cx="82" cy="50" r="7" fill="#ff9f1a" filter="url(#nodeGlow)" opacity="0.95"/>
+  <line x1="64" y1="50" x2="75" y2="50" stroke="#ff9f1a" stroke-width="4" stroke-linecap="round" filter="url(#nodeGlow)" opacity="0.95"/>
+  
+  <!-- Left circle (slightly below, at 9 o'clock but rotated down) -->
+  <circle cx="18" cy="58" r="7" fill="#ff9f1a" filter="url(#nodeGlow)" opacity="0.95"/>
+  <line x1="36" y1="52" x2="25" y2="58" stroke="#ff9f1a" stroke-width="4" stroke-linecap="round" filter="url(#nodeGlow)" opacity="0.95"/>
+  
+  <!-- Bottom-left circle (between 7-8 o'clock) -->
+  <circle cx="28" cy="88" r="7" fill="#ff9f1a" filter="url(#nodeGlow)" opacity="0.95"/>
+  <line x1="42" y1="60" x2="28" y2="81" stroke="#ff9f1a" stroke-width="4" stroke-linecap="round" filter="url(#nodeGlow)" opacity="0.95"/>
+</svg>

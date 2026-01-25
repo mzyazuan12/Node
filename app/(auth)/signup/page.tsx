@@ -9,8 +9,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Github, Zap, ArrowLeft, Eye, EyeOff, Loader2 } from "lucide-react";
+import { Github, ArrowLeft, Eye, EyeOff, Loader2 } from "lucide-react";
 import { signup, signInWithGitHub } from "../actions";
+import { HeroParticles } from "@/components/HeroParticles";
 
 export default function SignupPage() {
   const [showPassword, setShowPassword] = useState(false);
@@ -52,46 +53,29 @@ export default function SignupPage() {
   };
 
   return (
-    <div className="min-h-screen bg-background flex">
-      <div className="hidden lg:flex lg:w-1/2 relative bg-gradient-to-br from-orange-500/20 via-background to-background">
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_30%,rgba(255,69,0,0.1),transparent_50%)]" />
+    <div className="min-h-screen bg-black flex">
+      <div className="hidden lg:flex lg:w-1/2 relative bg-black overflow-hidden">
+        <HeroParticles />
         <div className="relative z-10 flex flex-col justify-center px-16">
           <Link href="/" className="flex items-center gap-2 mb-12">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-orange-500 to-red-600 flex items-center justify-center">
-              <Zap className="w-6 h-6 text-white" />
-            </div>
-            <span className="font-bold text-2xl">Node</span>
+            <Image 
+              src="/file.svg" 
+              alt="Node" 
+              width={120} 
+              height={40} 
+              priority
+            />
           </Link>
-          <h1 className="text-4xl font-bold mb-4">
+          <h1 className="text-4xl font-bold mb-4 text-white">
             Start shipping feedback
           </h1>
-          <p className="text-muted-foreground text-lg max-w-md">
+          <p className="text-white/50 text-lg max-w-md">
             Connect your GitHub repository and subreddits to automatically turn user feedback into pull requests.
           </p>
-          <div className="mt-12 space-y-4">
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-full bg-orange-500/20 flex items-center justify-center text-orange-400">
-                1
-              </div>
-              <span className="text-sm text-muted-foreground">Connect GitHub & Reddit</span>
-            </div>
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-full bg-orange-500/20 flex items-center justify-center text-orange-400">
-                2
-              </div>
-              <span className="text-sm text-muted-foreground">AI clusters similar feedback</span>
-            </div>
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-full bg-orange-500/20 flex items-center justify-center text-orange-400">
-                3
-              </div>
-              <span className="text-sm text-muted-foreground">Review and merge PRs</span>
-            </div>
-          </div>
         </div>
       </div>
 
-      <div className="flex-1 flex items-center justify-center p-8">
+      <div className="flex-1 flex items-center justify-center p-8 bg-black">
         <motion.div
           className="w-full max-w-md"
           initial={{ opacity: 0, y: 20 }}
@@ -107,10 +91,13 @@ export default function SignupPage() {
 
           <div className="lg:hidden mb-8">
             <Link href="/" className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-orange-500 to-red-600 flex items-center justify-center">
-                <Zap className="w-5 h-5 text-white" />
-              </div>
-              <span className="font-bold text-xl">Node</span>
+              <Image 
+                src="/file.svg" 
+                alt="Node" 
+                width={120} 
+                height={40} 
+                priority
+              />
             </Link>
           </div>
 

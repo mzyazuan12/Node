@@ -98,15 +98,26 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
         )}
       >
         <div className="p-4 border-b flex items-center justify-between">
-            <Link href="/app/dashboard" className="flex items-center gap-2 overflow-hidden transition-all duration-300" style={{ width: collapsed ? "40px" : "120px" }}>
-              <Image 
-                src="/file.svg" 
-                alt="Node" 
-                width={120} 
-                height={40} 
-                className="flex-shrink-0"
-                priority
-              />
+            <Link href="/app/dashboard" className="flex items-center gap-2 overflow-hidden transition-all duration-300 justify-center" style={{ width: collapsed ? "40px" : "120px" }}>
+              {collapsed ? (
+                <Image 
+                  src="/node-logo.svg" 
+                  alt="Node" 
+                  width={40} 
+                  height={40} 
+                  className="flex-shrink-0"
+                  priority
+                />
+              ) : (
+                <Image 
+                  src="/file.svg" 
+                  alt="Node" 
+                  width={120} 
+                  height={40} 
+                  className="flex-shrink-0"
+                  priority
+                />
+              )}
             </Link>
           <Button
             variant="ghost"

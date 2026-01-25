@@ -9,8 +9,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
-import { Github, Zap, ArrowLeft, Eye, EyeOff, Loader2 } from "lucide-react";
+import { Github, ArrowLeft, Eye, EyeOff, Loader2 } from "lucide-react";
 import { login, signInWithGitHub } from "../actions";
+import { HeroParticles } from "@/components/HeroParticles";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -48,9 +49,9 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-background flex">
-      <div className="hidden lg:flex lg:w-1/2 relative bg-gradient-to-br from-orange-500/20 via-background to-background">
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_30%,rgba(255,69,0,0.1),transparent_50%)]" />
+    <div className="min-h-screen bg-black flex">
+      <div className="hidden lg:flex lg:w-1/2 relative bg-black overflow-hidden">
+        <HeroParticles />
         <div className="relative z-10 flex flex-col justify-center px-16">
             <Link href="/" className="flex items-center gap-2 mb-12">
               <Image 
@@ -61,30 +62,16 @@ export default function LoginPage() {
                 priority
               />
             </Link>
-          <h1 className="text-4xl font-bold mb-4">
+          <h1 className="text-4xl font-bold mb-4 text-white">
             Welcome back
           </h1>
-          <p className="text-muted-foreground text-lg max-w-md">
-            Continue managing your Reddit-powered development workflow. Your clusters are waiting.
+          <p className="text-white/50 text-lg max-w-md">
+            Continue managing your Reddit-powered development workflow.
           </p>
-          <div className="mt-12 space-y-4">
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-full bg-green-500/20 flex items-center justify-center">
-                <div className="w-2 h-2 rounded-full bg-green-500" />
-              </div>
-              <span className="text-sm text-muted-foreground">3 new clusters since your last visit</span>
-            </div>
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-full bg-blue-500/20 flex items-center justify-center">
-                <div className="w-2 h-2 rounded-full bg-blue-500" />
-              </div>
-              <span className="text-sm text-muted-foreground">2 PRs ready for review</span>
-            </div>
-          </div>
         </div>
       </div>
 
-      <div className="flex-1 flex items-center justify-center p-8">
+      <div className="flex-1 flex items-center justify-center p-8 bg-black">
         <motion.div
           className="w-full max-w-md"
           initial={{ opacity: 0, y: 20 }}
