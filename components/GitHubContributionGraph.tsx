@@ -45,7 +45,7 @@ export function GitHubContributionGraph() {
   const contributions = generateContributions();
   
   return (
-    <div className="relative mt-8 ml-6">
+      <div className="relative mt-16 ml-6">
       <div className="absolute -top-4 -left-4 w-12 h-12 rounded-full bg-white flex items-center justify-center shadow-lg z-10">
         <Github className="w-6 h-6 text-black" />
       </div>
