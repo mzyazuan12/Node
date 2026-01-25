@@ -45,12 +45,12 @@ export function GitHubContributionGraph() {
   const contributions = generateContributions();
   
   return (
-    <div className="relative mt-8">
+    <div className="relative mt-8 ml-6">
       <div className="absolute -top-4 -left-4 w-12 h-12 rounded-full bg-white flex items-center justify-center shadow-lg z-10">
         <Github className="w-6 h-6 text-black" />
       </div>
       
-      <div className="bg-[#0d1117] rounded-xl p-6 pt-10 border border-white/10 shadow-2xl">
+      <div className="bg-[#0d1117] rounded-xl p-6 pt-10 pl-10 border border-white/10 shadow-2xl">
         <div className="flex gap-[3px]">
           {contributions.map((week, weekIndex) => (
             <div key={weekIndex} className="flex flex-col gap-[3px]">

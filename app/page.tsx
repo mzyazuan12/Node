@@ -134,10 +134,10 @@ export default function LandingPage() {
                   >
                     <p className="text-sm uppercase tracking-widest text-white/40 mb-4 font-medium">GitHub Integration</p>
                     <h2 className="text-4xl md:text-5xl lg:text-6xl font-bold tracking-tighter text-white leading-[1.1] mb-6">
-                      <span className="text-2xl md:text-3xl block text-white/60 mb-2">Automatically contribute to</span>
+                      <span className="text-2xl md:text-3xl block text-white/60 mb-2 tracking-normal">Automatically contribute to</span>
                       your GitHub with a single{" "}
                       <span className="animate-shimmer-orange">click</span>
-                      <span className="text-xl md:text-2xl block text-white/50 mt-3">No manual commits required</span>
+                      <span className="text-xl md:text-2xl block text-white/50 mt-3 tracking-normal">No manual commits required</span>
                     </h2>
                     <p className="text-lg text-white/50 max-w-md">
                       Watch your contribution graph light up as feedback transforms into pull requests automatically.
@@ -149,7 +149,7 @@ export default function LandingPage() {
                     whileInView={{ opacity: 1, x: 0 }}
                     viewport={{ once: true }}
                     transition={{ duration: 0.6, delay: 0.2 }}
-                    className="flex justify-center lg:justify-end lg:pl-16"
+                    className="flex justify-center lg:justify-end lg:pl-8"
                   >
                     <GitHubContributionGraph />
                   </motion.div>
@@ -163,7 +163,7 @@ export default function LandingPage() {
                   <div 
                     className="absolute inset-0 pointer-events-none"
                     style={{
-                      background: "radial-gradient(ellipse at center, transparent 40%, rgba(0,0,0,0.9) 100%)",
+                      background: "radial-gradient(ellipse at center, transparent 60%, rgba(0,0,0,0.6) 100%)",
                     }}
                   />
                   <motion.div
@@ -194,10 +194,10 @@ export default function LandingPage() {
                       <p className="text-sm uppercase tracking-widest text-black/40 font-medium">Reddit Monitoring</p>
                     </div>
                     <h2 className="text-4xl md:text-5xl lg:text-6xl font-bold tracking-tighter text-black leading-[1.1] mb-6">
-                      <span className="text-2xl md:text-3xl block text-black/50 mb-2">Fetches up-to-date</span>
+                      <span className="text-2xl md:text-3xl block text-black/50 mb-2 tracking-normal">Fetches up-to-date</span>
                       community{" "}
                       <span className="animate-shimmer-orange">feedback</span>
-                      <span className="text-xl md:text-2xl block text-black/40 mt-3">Real-time Reddit monitoring</span>
+                      <span className="text-xl md:text-2xl block text-black/40 mt-3 tracking-normal">Real-time Reddit monitoring</span>
                     </h2>
                     <p className="text-lg text-black/50 max-w-md">
                       Configure subreddits, keywords, and thread URLs. We handle the rest—ingesting, clustering, and prioritizing feedback.
