@@ -70,11 +70,12 @@ export function SeeItInActionSection() {
 
   const progress = useMotionValue(0);
 
-  const titleOpacity = useTransform(progress, [0, 0.08, 0.15], [1, 1, 0]);
-  const titleScale = useTransform(progress, [0.05, 0.2], [1, 5]);
+    const titleY = useTransform(progress, [0, 0.12], [0, -100]);
+    const titleOpacity = useTransform(progress, [0, 0.15, 0.25], [1, 1, 0]);
+    const titleScale = useTransform(progress, [0.12, 0.25], [1, 1.15]);
 
-  const screenOpacity = useTransform(progress, [0.12, 0.2], [0, 1]);
-  const screenScale = useTransform(progress, [0.12, 0.25], [0.5, 1]);
+    const screenOpacity = useTransform(progress, [0.12, 0.2], [0, 1]);
+    const screenScale = useTransform(progress, [0.12, 0.25], [0.5, 1]);
 
   const orangeGradientProgress = useTransform(progress, [0.15, 0.35], [0, 100]);
   
@@ -223,10 +224,10 @@ export function SeeItInActionSection() {
           style={{ opacity: bgWhiteProgress }}
         />
 
-        <motion.div
-          className="absolute inset-0 flex items-center justify-center z-50 pointer-events-none"
-          style={{ opacity: titleOpacity, scale: titleScale }}
-        >
+          <motion.div
+            className="absolute inset-0 flex items-center justify-center z-50 pointer-events-none"
+            style={{ opacity: titleOpacity, scale: titleScale, y: titleY }}
+          >
           <h2 className="text-6xl md:text-8xl font-bold text-white tracking-tighter">
             See it in action
           </h2>
