@@ -2,6 +2,12 @@
 
 import { motion } from "framer-motion";
 import { Github } from "lucide-react";
+import { useMemo } from "react";
+
+const seededRandom = (seed: number) => {
+  const x = Math.sin(seed) * 10000;
+  return x - Math.floor(x);
+};
 
 const generateContributions = () => {
   const weeks = 52;
@@ -11,7 +17,8 @@ const generateContributions = () => {
   for (let w = 0; w < weeks; w++) {
     const week: number[] = [];
     for (let d = 0; d < days; d++) {
-      const random = Math.random();
+      const seed = w * 7 + d + 1;
+      const random = seededRandom(seed);
       if (random > 0.7) week.push(4);
       else if (random > 0.5) week.push(3);
       else if (random > 0.3) week.push(2);
