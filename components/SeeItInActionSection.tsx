@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, useEffect, useCallback } from "react";
+import Image from "next/image";
 import { motion, useMotionValue, useTransform, MotionValue } from "framer-motion";
 import {
   ArrowUp,
@@ -309,14 +310,15 @@ export function NodeTextReveal() {
   return (
     <div className="relative z-20 bg-black overflow-hidden -mt-1">
       <div className="sticky top-0 z-30">
-        <h2
-          className="text-[22vw] font-black text-center leading-none tracking-tighter py-8"
-          style={{ fontFamily: "'JetBrains Mono', 'SF Mono', 'Fira Code', monospace" }}
-        >
-          <span className="bg-gradient-to-b from-orange-500 via-orange-400 to-orange-300 bg-clip-text text-transparent">
-            Node
-          </span>
-        </h2>
+        <div className="flex justify-center py-8">
+          <Image 
+            src="/file.svg" 
+            alt="Node" 
+            width={800} 
+            height={266}
+            className="w-[60vw] h-auto object-contain"
+          />
+        </div>
       </div>
     </div>
   );

@@ -39,9 +39,15 @@ export default function LandingPage() {
       
       <nav className="fixed top-0 left-0 right-0 z-50 glass border-b border-white/5">
         <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
-            <Link href="/" className="flex items-center gap-2">
-              <span className="text-xl font-bold text-white tracking-tighter">Node</span>
-            </Link>
+          <Link href="/" className="flex items-center gap-2">
+            <Image 
+              src="/file.svg" 
+              alt="Node" 
+              width={100} 
+              height={32} 
+              priority
+            />
+          </Link>
           <div className="flex items-center gap-4">
             <Link href="/login">
               <Button variant="ghost" size="sm" className="text-white/70 hover:text-white">Sign In</Button>
@@ -178,7 +184,6 @@ export default function LandingPage() {
       <footer className="border-t border-white/5 py-20 px-6 bg-black relative z-30">
           <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-10">
             <div className="flex items-center gap-2">
-              <span className="text-xl font-bold text-white tracking-tighter">Node</span>
             </div>
             <div className="flex items-center gap-8 text-sm text-white/40 font-medium">
               <Link href="#" className="hover:text-white transition-colors">Documentation</Link>
