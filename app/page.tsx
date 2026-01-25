@@ -124,72 +124,76 @@ export default function LandingPage() {
           {/* This section handles its own scroll container */}
           <SeeItInActionSection />
 
-<section className="py-48 px-6 bg-black text-white relative overflow-hidden">
-                <div className="max-w-7xl mx-auto">
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-24 items-center">
-                    <motion.div
-                      initial={{ opacity: 0, x: -30 }}
-                      whileInView={{ opacity: 1, x: 0 }}
-                      viewport={{ once: true }}
-                      transition={{ duration: 0.6 }}
-                      className="flex flex-col gap-6"
-                    >
-                      <p className="text-white/40 text-lg md:text-xl font-medium tracking-tight">Automatically contribute to</p>
-                      <h2 className="text-6xl md:text-8xl lg:text-9xl font-bold tracking-tighter text-white leading-[0.95] font-space-grotesk">
-                        your GitHub <br />
-                        with a single <br />
-                        <span className="text-transparent bg-clip-text bg-gradient-to-r from-orange-400 via-orange-500 to-orange-400 animate-shimmer-orange bg-[length:200%_auto]">
-                          click
-                        </span>
-                      </h2>
-                      <p className="text-white/30 text-base md:text-lg font-medium">No manual commits required</p>
-                    </motion.div>
-                    
-                    <motion.div
-                      initial={{ opacity: 0, scale: 0.95 }}
-                      whileInView={{ opacity: 1, scale: 1 }}
-                      viewport={{ once: true }}
-                      transition={{ duration: 0.6, delay: 0.2 }}
-                      className="flex justify-center lg:justify-end lg:pl-12"
-                    >
-                      <GitHubContributionGraph />
-                    </motion.div>
+          <section className="py-64 px-6 bg-black text-white relative overflow-hidden">
+            <div className="max-w-7xl mx-auto">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-32 items-center">
+                <motion.div
+                  initial={{ opacity: 0, x: -30 }}
+                  whileInView={{ opacity: 1, x: 0 }}
+                  viewport={{ once: true }}
+                  transition={{ duration: 0.6 }}
+                  className="flex flex-col gap-10"
+                >
+                  <p className="text-white/40 text-lg md:text-xl font-medium tracking-tight">Automatically contribute to</p>
+                  <h2 className="text-5xl md:text-7xl lg:text-8xl font-bold tracking-tight text-white leading-[1.1] font-space-grotesk">
+                    your GitHub <br />
+                    with a single <br />
+                    <span className="text-transparent bg-clip-text bg-gradient-to-r from-orange-400 via-orange-500 to-orange-400 animate-shimmer-orange bg-[length:200%_auto]">
+                      click
+                    </span>
+                  </h2>
+                  <p className="text-white/30 text-xl md:text-2xl font-medium">No manual commits required</p>
+                </motion.div>
+                
+                <motion.div
+                  initial={{ opacity: 0, scale: 0.95 }}
+                  whileInView={{ opacity: 1, scale: 1 }}
+                  viewport={{ once: true }}
+                  transition={{ duration: 0.6, delay: 0.2 }}
+                  className="flex justify-center lg:justify-end"
+                >
+                  <div className="w-full max-w-[720px]">
+                    <GitHubContributionGraph />
                   </div>
-                </div>
-              </section>
+                </motion.div>
+              </div>
+            </div>
+          </section>
 
-              <section className="py-48 px-6 bg-white text-black relative overflow-hidden">
-                <div className="max-w-7xl mx-auto">
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-24 items-center">
-                    <motion.div
-                      initial={{ opacity: 0, x: -30 }}
-                      whileInView={{ opacity: 1, x: 0 }}
-                      viewport={{ once: true }}
-                      transition={{ duration: 0.6 }}
-                      className="order-2 lg:order-1 flex justify-center lg:justify-start lg:pr-12"
-                    >
-                      <RedditIntegrationPreview />
-                    </motion.div>
-                    
-                    <motion.div
-                      initial={{ opacity: 0, x: 30 }}
-                      whileInView={{ opacity: 1, x: 0 }}
-                      viewport={{ once: true }}
-                      transition={{ duration: 0.6, delay: 0.2 }}
-                      className="order-1 lg:order-2 flex flex-col gap-6"
-                    >
-                      <p className="text-black/40 text-lg md:text-xl font-medium tracking-tight">Fetches up-to-date</p>
-                      <h2 className="text-6xl md:text-8xl lg:text-9xl font-bold tracking-tighter text-black leading-[0.95] font-space-grotesk">
-                        community <br />
-                        <span className="text-transparent bg-clip-text bg-gradient-to-r from-orange-400 via-orange-500 to-orange-400 animate-shimmer-orange bg-[length:200%_auto]">
-                          feedback
-                        </span>
-                      </h2>
-                      <p className="text-black/30 text-base md:text-lg font-medium">Real-time Reddit monitoring</p>
-                    </motion.div>
+          <section className="py-64 px-6 bg-white text-black relative overflow-hidden">
+            <div className="max-w-7xl mx-auto">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-32 items-center">
+                <motion.div
+                  initial={{ opacity: 0, x: -30 }}
+                  whileInView={{ opacity: 1, x: 0 }}
+                  viewport={{ once: true }}
+                  transition={{ duration: 0.6 }}
+                  className="order-2 lg:order-1 flex justify-center lg:justify-start"
+                >
+                  <div className="w-full max-w-[500px]">
+                    <RedditIntegrationPreview />
                   </div>
-                </div>
-              </section>
+                </motion.div>
+                
+                <motion.div
+                  initial={{ opacity: 0, x: 30 }}
+                  whileInView={{ opacity: 1, x: 0 }}
+                  viewport={{ once: true }}
+                  transition={{ duration: 0.6, delay: 0.2 }}
+                  className="order-1 lg:order-2 flex flex-col gap-10"
+                >
+                  <p className="text-black/40 text-lg md:text-xl font-medium tracking-tight">Fetches up-to-date</p>
+                  <h2 className="text-5xl md:text-7xl lg:text-8xl font-bold tracking-tight text-black leading-[1.1] font-space-grotesk">
+                    community <br />
+                    <span className="text-transparent bg-clip-text bg-gradient-to-r from-orange-400 via-orange-500 to-orange-400 animate-shimmer-orange bg-[length:200%_auto]">
+                      feedback
+                    </span>
+                  </h2>
+                  <p className="text-black/30 text-xl md:text-2xl font-medium">Real-time Reddit monitoring</p>
+                </motion.div>
+              </div>
+            </div>
+          </section>
 
 
           <section className="py-40 px-6 bg-black relative overflow-hidden">
