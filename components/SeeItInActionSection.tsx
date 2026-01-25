@@ -55,63 +55,65 @@ export function SeeItInActionSection() {
     offset: ["start start", "end end"],
   });
 
-  const titleOpacity = useTransform(scrollYProgress, [0, 0.03, 0.06], [1, 1, 0]);
-  const titleScale = useTransform(scrollYProgress, [0.01, 0.08], [1, 3]);
+  const titleOpacity = useTransform(scrollYProgress, [0, 0.08, 0.12], [1, 1, 0]);
+  const titleScale = useTransform(scrollYProgress, [0.02, 0.14], [1, 3]);
 
-  const screenOpacity = useTransform(scrollYProgress, [0.04, 0.10], [0, 1]);
-  const screenScale = useTransform(scrollYProgress, [0.04, 0.15], [0.7, 1]);
+  const screenOpacity = useTransform(scrollYProgress, [0.10, 0.18], [0, 1]);
+  const screenScale = useTransform(scrollYProgress, [0.10, 0.22], [0.7, 1]);
 
-  const orangeGradientProgress = useTransform(scrollYProgress, [0.08, 0.18], [0, 100]);
+  const orangeGradientProgress = useTransform(scrollYProgress, [0.15, 0.28], [0, 100]);
 
-  const redditOpacity = useTransform(scrollYProgress, [0.14, 0.20], [0, 1]);
-  const redditY = useTransform(scrollYProgress, [0.14, 0.20], [50, 0]);
+  const redditOpacity = useTransform(scrollYProgress, [0.22, 0.30], [0, 1]);
+  const redditY = useTransform(scrollYProgress, [0.22, 0.30], [50, 0]);
 
-  const pipelineOpacity = useTransform(scrollYProgress, [0.22, 0.28], [0, 1]);
-  const pipelineProgress = useTransform(scrollYProgress, [0.25, 0.40], [0, 100]);
+  const pipelineOpacity = useTransform(scrollYProgress, [0.32, 0.38], [0, 1]);
+  const pipelineProgress = useTransform(scrollYProgress, [0.35, 0.50], [0, 100]);
 
-  const logsOpacity = useTransform(scrollYProgress, [0.32, 0.38], [0, 1]);
+  const logsOpacity = useTransform(scrollYProgress, [0.42, 0.48], [0, 1]);
 
-  const bgWhiteProgress = useTransform(scrollYProgress, [0.72, 0.82], [0, 1]);
+  const bgWhiteProgress = useTransform(scrollYProgress, [0.75, 0.85], [0, 1]);
 
-  const dashboardOpacity = useTransform(scrollYProgress, [0.76, 0.84], [0, 1]);
-  const dashboardScale = useTransform(scrollYProgress, [0.76, 0.88], [0.9, 1]);
+  const dashboardOpacity = useTransform(scrollYProgress, [0.78, 0.86], [0, 1]);
+  const dashboardScale = useTransform(scrollYProgress, [0.78, 0.90], [0.9, 1]);
 
-  const nodeTextY = useTransform(scrollYProgress, [0.90, 1], [300, 0]);
-  const nodeTextOpacity = useTransform(scrollYProgress, [0.90, 0.98], [0, 1]);
+  const nodeTextY = useTransform(scrollYProgress, [0.92, 1], [300, 0]);
+  const nodeTextOpacity = useTransform(scrollYProgress, [0.92, 0.99], [0, 1]);
 
   useMotionValueEvent(scrollYProgress, "change", (latest) => {
-    if (latest > 0.38 && latest < 0.72) {
-      const logProgress = (latest - 0.38) / 0.34;
+    if (latest > 0.48 && latest < 0.75) {
+      const logProgress = (latest - 0.48) / 0.27;
       const newIndex = Math.min(Math.floor(logProgress * MOCK_LOGS.length), MOCK_LOGS.length);
       setLogIndex(newIndex);
-    } else if (latest >= 0.72) {
+    } else if (latest >= 0.75) {
       setLogIndex(MOCK_LOGS.length);
     } else {
       setLogIndex(0);
     }
 
-    setShowDashboard(latest > 0.76);
-    setShowNodeText(latest > 0.90);
+    setShowDashboard(latest > 0.78);
+    setShowNodeText(latest > 0.92);
   });
 
   return (
-    <section ref={containerRef} className="relative h-[500vh]">
+    <section ref={containerRef} className="relative h-[500vh] z-20">
       <div className="sticky top-0 h-screen overflow-hidden">
         <motion.div
-          className="absolute inset-0 bg-black"
+          className="absolute inset-0 bg-black z-0"
           style={{ opacity: useTransform(bgWhiteProgress, [0, 1], [1, 0]) }}
         />
         <motion.div
-          className="absolute inset-0 bg-white"
+          className="absolute inset-0 bg-white z-0"
           style={{ opacity: bgWhiteProgress }}
         />
 
-        <motion.h2
-          className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-5xl md:text-7xl font-bold text-white z-20 whitespace-nowrap pointer-events-none"
+        <motion.div
+          className="absolute inset-0 flex items-center justify-center z-20 pointer-events-none"
           style={{ opacity: titleOpacity, scale: titleScale }}
         >
-          See it in action
-        </motion.h2>
+          <h2 className="text-5xl md:text-7xl font-bold text-white whitespace-nowrap">
+            See it in action
+          </h2>
+        </motion.div>
 
         <motion.div
           className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[90vw] max-w-5xl z-10"
