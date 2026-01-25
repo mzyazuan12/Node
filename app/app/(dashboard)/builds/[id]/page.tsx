@@ -203,34 +203,58 @@ export default function BuildDetailPage() {
   // Track when deployment started
   const [deploymentStartTime, setDeploymentStartTime] = useState<number | null>(null);
 
-  // Check logs for deployment completion
+  // Check logs for deployment completion - enhanced detection
   useEffect(() => {
     if (mergeStatus === 'deploying' && logs.length > 0) {
       // Check if any log indicates deployment is complete
-      const deploymentComplete = logs.some(log => 
-        log.message.toLowerCase().includes('deployment completed') ||
-        log.message.toLowerCase().includes('deployed successfully') ||
-        (log.level === 'success' && log.message.toLowerCase().includes('deployment'))
+      const deploymentComplete = logs.some(log => {
+        const msg = log.message.toLowerCase();
+        return (
+          // Check for our specific completion messages
+          msg.includes('deployment completed') ||
+          msg.includes('website has been updated') ||
+          msg.includes('deployed successfully') ||
+          msg.includes('🎉') || // Our celebration emoji
+          // Or success level with deployment mention
+          (log.level === 'success' && (
+            msg.includes('deployment') ||
+            msg.includes('deployed')
+          ))
+        );
+      });
+      
+      // Check for deployment errors
+      const hasDeploymentError = logs.some(log => 
+        log.level === 'error' && (
+          log.message.toLowerCase().includes('deployment') ||
+          log.message.toLowerCase().includes('deploy')
+        )
       );
       
-      if (deploymentComplete) {
+      if (deploymentComplete && !hasDeploymentError) {
         setMergeStatus('deployed');
+        setDeploymentStartTime(null);
+      } else if (hasDeploymentError) {
+        // If there's an error, stay in deploying but don't auto-advance
         setDeploymentStartTime(null);
       }
     }
   }, [logs, mergeStatus]);
 
-  // Auto-mark as deployed after reasonable time (most Vercel deployments complete in 20-30s)
+  // Auto-mark as deployed after reasonable time (most Vercel deployments complete in 20-40s)
   useEffect(() => {
     if (mergeStatus === 'deploying') {
       if (!deploymentStartTime) {
         setDeploymentStartTime(Date.now());
       } else {
         const elapsed = Date.now() - deploymentStartTime;
-        // After 25 seconds, if no errors and still deploying, assume deployed
-        if (elapsed > 25000) {
+        // After 35 seconds, if no errors and still deploying, assume deployed
+        if (elapsed > 35000) {
           const hasErrors = logs.some(log => 
-            log.level === 'error' && log.message.toLowerCase().includes('deployment')
+            log.level === 'error' && (
+              log.message.toLowerCase().includes('deployment') ||
+              log.message.toLowerCase().includes('failed')
+            )
           );
           if (!hasErrors) {
             setMergeStatus('deployed');

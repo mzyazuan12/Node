@@ -142,7 +142,8 @@ export async function runFullBuildPipeline(buildId: string, overridePrimaryComme
 
         while (codeGenAttempts < maxCodeGenAttempts) {
             try {
-                codeOutput = await generateCode(plan, fileContents, repoContext.eslintConfig);
+                // Pass full repoContext for project-type-aware code generation
+                codeOutput = await generateCode(plan, fileContents, repoContext.eslintConfig, repoContext);
 
                 // Validate generated code before proceeding
                 const validation = validateGeneratedCode(codeOutput.files);
@@ -285,7 +286,8 @@ export async function runFullBuildPipeline(buildId: string, overridePrimaryComme
                         filesToFix,
                         lastFailingStep,
                         lastErrorOutput,
-                        repoContext.eslintConfig
+                        repoContext.eslintConfig,
+                        repoContext
                     );
                 }
             } catch (fixError) {

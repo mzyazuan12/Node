@@ -485,14 +485,15 @@ GENERAL STRATEGIES:
 
 /**
  * Generate a fix based on verification failure
- * Enhanced with intelligent error diagnosis
+ * Enhanced with intelligent error diagnosis and project-type awareness
  */
 export async function generateFix(
     plan: PlannerOutput,
     currentFiles: { path: string; content: string }[],
     failingCommand: string,
     errorOutput: string,
-    eslintConfig?: string
+    eslintConfig?: string,
+    repoContext?: Partial<RepoContext>
 ): Promise<CoderOutput> {
     const client = getOpenRouterClient();
 
@@ -518,6 +519,7 @@ export async function generateFix(
         path: f.path,
         content: truncateFileContent(f.content),
         hasErrors: diagnosis.affectedFiles.includes(f.path),
+        language: getLanguageTag(f.path),
     }));
 
     // Prioritize error files
@@ -531,11 +533,18 @@ export async function generateFix(
         ? `\n**ESLint Config:**\n\`\`\`json\n${eslintConfig.slice(0, 500)}\n\`\`\``
         : '';
 
+    // Build project context info
+    let projectInfo = '';
+    if (repoContext?.projectType) {
+        projectInfo = `\n**Project:** ${repoContext.projectType}`;
+        if (repoContext.nextRouterType) projectInfo += ` (${repoContext.nextRouterType} router)`;
+    }
+
     const prompt = `## Fix Required - ${failingCommand.toUpperCase()} FAILED
 
 The code changes caused a ${failingCommand} failure. You must fix ALL errors.
 
-**Failing Step:** ${failingCommand}
+**Failing Step:** ${failingCommand}${projectInfo}
 
 ${parsed}
 ${eslintSection}
@@ -544,7 +553,7 @@ ${eslintSection}
 
 **Current Files (with your changes):**
 ${sortedFiles.map(f => `### ${f.path}${f.hasErrors ? ' (HAS ERRORS)' : ''}
-\`\`\`typescript
+\`\`\`${f.language}
 ${f.content}
 \`\`\``).join('\n\n')}
 
