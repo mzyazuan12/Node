@@ -1,17 +1,28 @@
 // ============================================
-// Full Build Pipeline
-// Orchestrates the complete PR generation flow
+// Enhanced Build Pipeline
+// Orchestrates the complete PR generation flow with AI debugging agent
 // ============================================
 
-import { getBuildJob, updateBuildStatus, addBuildLog, type ExtendedBuildStatus } from '@/lib/supabase/build-jobs';
+import { getBuildJob, updateBuildStatus, addBuildLog, addBuildFileChanges, updateBuildPlanSummary, type ExtendedBuildStatus } from '@/lib/supabase/build-jobs';
 import { getClusterDetail } from '@/lib/supabase/clusters';
 import { createAdminClient } from '@/lib/supabase/server';
-import { createSandbox, type LogCallback } from '@/lib/sandbox';
-import { generatePlan, generateCode, generateFix, type ClusterContext, type RepoContext } from '@/lib/openrouter';
+import { createSandbox, type LogCallback, type VerificationResult } from '@/lib/sandbox';
+import { generatePlan, generateCode, generateFix, generateIterativeFix, validateGeneratedCode, type ClusterContext, type RepoContext } from '@/lib/openrouter';
+import { diagnoseErrors, formatDiagnosisForLLM, areErrorsFixable } from '@/lib/agent';
 import { GitHubClient, generatePRTitle, generatePRBody } from '@/lib/github/client';
 import type { ClusterDetail } from '@/lib/types';
 
-const MAX_FIX_ITERATIONS = 2;
+// Increased max iterations for more robust fixing
+const MAX_FIX_ITERATIONS = 5;
+
+// Different fix strategies for different iteration counts
+const FIX_STRATEGIES = {
+    1: 'direct',      // First attempt: direct fix based on errors
+    2: 'focused',     // Second attempt: focus only on error files
+    3: 'minimal',     // Third attempt: minimal changes only
+    4: 'aggressive',  // Fourth attempt: more aggressive type fixes
+    5: 'fallback',    // Fifth attempt: add defensive coding patterns
+};
 
 interface PrimaryComment {
     id: string;
@@ -22,6 +33,7 @@ interface PrimaryComment {
 
 /**
  * Run the full build pipeline for a build job
+ * Enhanced with intelligent debugging agent
  * @param buildId - The build job ID
  * @param overridePrimaryComment - Optional comment to use as the primary requirement instead of the top upvoted
  */
@@ -100,6 +112,9 @@ export async function runFullBuildPipeline(buildId: string, overridePrimaryComme
         const plan = await generatePlan(clusterContext, repoContext);
         log(`Plan generated: ${plan.files_to_modify.length} files to modify`, 'success');
 
+        // Store plan summary for later reference
+        await updateBuildPlanSummary(buildId, plan.summary);
+
         if (plan.risk_flags.length > 0) {
             for (const flag of plan.risk_flags) {
                 log(`Risk: ${flag.flag} (${flag.level}) - ${flag.reason}`, 'warning');
@@ -119,7 +134,41 @@ export async function runFullBuildPipeline(buildId: string, overridePrimaryComme
         }
 
         log('Generating code changes...', 'info');
-        let codeOutput = await generateCode(plan, fileContents);
+
+        // Retry code generation up to 3 times if it fails
+        let codeOutput;
+        let codeGenAttempts = 0;
+        const maxCodeGenAttempts = 3;
+
+        while (codeGenAttempts < maxCodeGenAttempts) {
+            try {
+                codeOutput = await generateCode(plan, fileContents, repoContext.eslintConfig);
+
+                // Validate generated code before proceeding
+                const validation = validateGeneratedCode(codeOutput.files);
+                if (!validation.valid) {
+                    log(`Code validation issues: ${validation.issues.join(', ')}`, 'warning');
+                    // Continue anyway, verification will catch real errors
+                }
+
+                break;
+            } catch (error) {
+                codeGenAttempts++;
+                const errorMsg = error instanceof Error ? error.message : 'Unknown error';
+
+                if (codeGenAttempts >= maxCodeGenAttempts) {
+                    throw new Error(`Code generation failed after ${maxCodeGenAttempts} attempts: ${errorMsg}`);
+                }
+
+                log(`Code generation attempt ${codeGenAttempts} failed: ${errorMsg}. Retrying...`, 'warning');
+                await new Promise(resolve => setTimeout(resolve, 1000));
+            }
+        }
+
+        if (!codeOutput) {
+            throw new Error('Code generation failed - no output');
+        }
+
         log(`Generated ${codeOutput.files.length} file changes`, 'success');
 
         // Apply changes
@@ -128,32 +177,143 @@ export async function runFullBuildPipeline(buildId: string, overridePrimaryComme
             content: f.content,
         })));
 
-        // ========== STAGE 4: VERIFICATION ==========
+        // ========== STAGE 4: VERIFICATION & FIXING ==========
         await updateStatus(buildId, 'verifying', log);
 
         let verifyResult = await sandbox.verify();
         let fixIterations = 0;
+        let lastErrorOutput = '';
+        let lastFailingStep = '';
 
         while (!verifyResult.success && fixIterations < MAX_FIX_ITERATIONS) {
             fixIterations++;
-            log(`Verification failed at ${verifyResult.failedStep}, attempting fix ${fixIterations}/${MAX_FIX_ITERATIONS}...`, 'warning');
+            lastErrorOutput = verifyResult.output || '';
+            lastFailingStep = verifyResult.failedStep || 'unknown';
+
+            // Diagnose errors using the new engine
+            const diagnosis = diagnoseErrors(lastErrorOutput, lastFailingStep);
+
+            // Log detailed diagnosis
+            log(`Diagnosed ${diagnosis.errors.length} errors:`, 'info');
+            Object.entries(diagnosis.summary.byCategory).forEach(([cat, count]) => {
+                log(`  - ${cat}: ${count}`, 'info');
+            });
+
+            if (diagnosis.summary.rootCause) {
+                const rc = diagnosis.summary.rootCause;
+                log(`Root cause: ${rc.code || rc.category} at ${rc.file}:${rc.line}`, 'warning');
+                if (rc.suggestion) {
+                    log(`Suggestion: ${rc.suggestion}`, 'info');
+                }
+            }
+
+            // Check if errors are fixable
+            if (!areErrorsFixable(diagnosis)) {
+                log('Some errors require manual intervention', 'error');
+                break;
+            }
+
+            // Determine fix strategy based on iteration
+            const strategy = FIX_STRATEGIES[fixIterations as keyof typeof FIX_STRATEGIES] || 'direct';
+            log(`Attempting fix ${fixIterations}/${MAX_FIX_ITERATIONS} (strategy: ${strategy})...`, 'warning');
 
             // Get current file contents
             const currentFiles: { path: string; content: string }[] = [];
             for (const file of codeOutput.files) {
-                const content = await sandbox.readFile(file.path);
-                currentFiles.push({ path: file.path, content });
+                try {
+                    const content = await sandbox.readFile(file.path);
+                    currentFiles.push({ path: file.path, content });
+                } catch {
+                    log(`Could not read ${file.path} for fix`, 'warning');
+                }
+            }
+
+            // Add files mentioned in errors that aren't in our list
+            for (const errorFile of diagnosis.affectedFiles) {
+                if (!currentFiles.find(f => f.path === errorFile)) {
+                    try {
+                        const content = await sandbox.readFile(errorFile);
+                        currentFiles.push({ path: errorFile, content });
+                    } catch {
+                        // File doesn't exist
+                    }
+                }
+            }
+
+            if (currentFiles.length === 0) {
+                throw new Error('No files available for fix attempt');
+            }
+
+            // Apply different strategies based on iteration
+            let filesToFix = currentFiles;
+
+            if (strategy === 'focused') {
+                // Focus only on files with errors
+                const errorFiles = currentFiles.filter(f =>
+                    diagnosis.affectedFiles.includes(f.path)
+                );
+                if (errorFiles.length > 0) {
+                    filesToFix = errorFiles;
+                    log(`Focusing on ${errorFiles.length} files with errors`, 'info');
+                }
+            } else if (strategy === 'minimal') {
+                // Focus on the root cause file only
+                if (diagnosis.summary.rootCause?.file) {
+                    const rootFile = currentFiles.find(f => f.path === diagnosis.summary.rootCause?.file);
+                    if (rootFile) {
+                        filesToFix = [rootFile];
+                        log(`Minimal fix: focusing only on ${rootFile.path}`, 'info');
+                    }
+                }
             }
 
             // Generate fix
-            codeOutput = await generateFix(
-                plan,
-                currentFiles,
-                verifyResult.failedStep || 'unknown',
-                verifyResult.output || ''
-            );
+            try {
+                if (strategy === 'aggressive' || strategy === 'fallback') {
+                    // Use iterative fix for more complex strategies
+                    codeOutput = await generateIterativeFix(
+                        plan,
+                        filesToFix,
+                        lastFailingStep,
+                        lastErrorOutput,
+                        repoContext.eslintConfig,
+                        2 // Sub-attempts
+                    );
+                } else {
+                    codeOutput = await generateFix(
+                        plan,
+                        filesToFix,
+                        lastFailingStep,
+                        lastErrorOutput,
+                        repoContext.eslintConfig
+                    );
+                }
+            } catch (fixError) {
+                const fixErrorMsg = fixError instanceof Error ? fixError.message : 'Unknown error';
+                log(`Fix generation failed: ${fixErrorMsg}`, 'error');
+
+                if (fixIterations >= MAX_FIX_ITERATIONS) {
+                    throw new Error(`Failed to generate fix: ${fixErrorMsg}`);
+                }
+                continue;
+            }
+
+            // Validate fix before applying
+            const fixValidation = validateGeneratedCode(codeOutput.files);
+            if (!fixValidation.valid) {
+                log(`Fix validation issues: ${fixValidation.issues.slice(0, 3).join(', ')}`, 'warning');
+            }
+
+            // Quick syntax check before applying
+            const syntaxCheck = await sandbox.quickSyntaxCheck(codeOutput.files.map(f => f.path));
+            if (!syntaxCheck.valid) {
+                log(`Syntax issues in current files, applying fix anyway...`, 'warning');
+            }
 
             // Apply fix
+            for (const file of codeOutput.files) {
+                log(`Modified: ${file.path} - ${file.description}`, 'info');
+            }
             await sandbox.applyChanges(codeOutput.files.map(f => ({
                 path: f.path,
                 content: f.content,
@@ -161,13 +321,51 @@ export async function runFullBuildPipeline(buildId: string, overridePrimaryComme
 
             // Re-verify
             verifyResult = await sandbox.verify();
+
+            // If still failing, check if we're making progress
+            if (!verifyResult.success && verifyResult.output) {
+                const newDiagnosis = diagnoseErrors(verifyResult.output, verifyResult.failedStep || 'unknown');
+
+                // Compare error counts
+                if (newDiagnosis.errors.length < diagnosis.errors.length) {
+                    log(`Progress: ${diagnosis.errors.length} → ${newDiagnosis.errors.length} errors`, 'info');
+                } else if (newDiagnosis.errors.length > diagnosis.errors.length) {
+                    log(`Regression: ${diagnosis.errors.length} → ${newDiagnosis.errors.length} errors`, 'warning');
+
+                    // Consider rolling back on regression
+                    if (fixIterations < MAX_FIX_ITERATIONS - 1) {
+                        log('Rolling back last change...', 'warning');
+                        await sandbox.rollbackToSnapshot(codeOutput.files.map(f => f.path));
+                    }
+                }
+            }
         }
 
         if (!verifyResult.success) {
-            throw new Error(`Verification failed after ${MAX_FIX_ITERATIONS} fix attempts: ${verifyResult.failedStep}`);
+            // Final error report
+            const finalDiagnosis = diagnoseErrors(lastErrorOutput, lastFailingStep);
+            const errorSummary = formatDiagnosisForLLM(finalDiagnosis);
+
+            log(`Final verification failed after ${MAX_FIX_ITERATIONS} attempts`, 'error');
+            log(`Remaining errors:`, 'error');
+            finalDiagnosis.errors.slice(0, 5).forEach(e => {
+                log(`  - ${e.code || e.category}: ${e.message.slice(0, 100)}`, 'error');
+            });
+
+            throw new Error(`Verification failed after ${MAX_FIX_ITERATIONS} fix attempts: ${lastFailingStep}`);
         }
 
         log('All verification checks passed', 'success');
+
+        // Store file changes for tree diagram
+        await addBuildFileChanges(
+            buildId,
+            codeOutput.files.map(f => ({
+                path: f.path,
+                action: plan.files_to_modify.find(m => m.path === f.path)?.action || 'modify',
+                description: f.description,
+            }))
+        );
 
         // ========== STAGE 5: PUSHING ==========
         await updateStatus(buildId, 'pushing', log);
@@ -248,7 +446,7 @@ async function updateStatus(
 function buildClusterContext(cluster: ClusterDetail, overridePrimaryComment?: PrimaryComment): ClusterContext {
     // Use override comment if provided, otherwise use top upvoted comment
     const topComment = overridePrimaryComment || cluster.topComments?.[0];
-    
+
     return {
         id: cluster.id,
         title: cluster.title,
