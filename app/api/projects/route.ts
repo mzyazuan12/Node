@@ -13,6 +13,7 @@ interface ProjectRow {
     install_command: string;
     build_command: string;
     test_command: string;
+    vercel_deploy_hook: string | null;
     status: 'active' | 'paused' | 'archived';
     created_at: string;
 }
@@ -27,6 +28,7 @@ interface Project {
     installCommand: string;
     buildCommand: string;
     testCommand: string;
+    vercelDeployHook: string | null;
     status: 'active' | 'paused' | 'archived';
     createdAt: string;
 }
@@ -42,6 +44,7 @@ function transformProject(row: ProjectRow): Project {
         installCommand: row.install_command,
         buildCommand: row.build_command,
         testCommand: row.test_command,
+        vercelDeployHook: row.vercel_deploy_hook,
         status: row.status,
         createdAt: row.created_at,
     };

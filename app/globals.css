@@ -63,6 +63,58 @@ html {
   }
 }
 
+/* Shimmer animation for loading states */
+@keyframes shimmer-sweep {
+  0% { background-position: 200% center; }
+  100% { background-position: -200% center; }
+}
+
+.animate-shimmer {
+  background: linear-gradient(
+    to right,
+    hsl(var(--muted-foreground)) 0%,
+    hsl(var(--primary)) 50%,
+    hsl(var(--muted-foreground)) 100%
+  );
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: shimmer-sweep 3s linear infinite;
+}
+
+.animate-shimmer-subtle {
+  background: linear-gradient(
+    to right,
+    hsl(var(--muted-foreground) / 0.5) 0%,
+    hsl(var(--foreground)) 50%,
+    hsl(var(--muted-foreground) / 0.5) 100%
+  );
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: shimmer-sweep 3s linear infinite;
+}
+
+/* Aesthetic scrollbar for content areas */
+.aesthetic-scrollbar::-webkit-scrollbar {
+  width: 6px;
+}
+
+.aesthetic-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.aesthetic-scrollbar::-webkit-scrollbar-thumb {
+  background: hsl(var(--muted-foreground) / 0.2);
+  border-radius: 3px;
+}
+
+.aesthetic-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: hsl(var(--muted-foreground) / 0.4);
+}
+
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;

@@ -22,6 +22,7 @@ export interface Project {
   installCommand: string;
   buildCommand: string;
   testCommand: string;
+  vercelDeployHook?: string;
   status: 'active' | 'paused' | 'archived';
   createdAt: string;
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useMemo } from "react";
+import { useEffect, useRef, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
@@ -20,6 +20,7 @@ import {
   FileCode,
   TestTube,
   GitPullRequest,
+  GitMerge,
   Play,
   XCircle,
   RefreshCw,
@@ -31,6 +32,7 @@ import {
   Bug,
   Zap,
   Brain,
+  Rocket,
 } from "lucide-react";
 
 const buildSteps = [
@@ -92,75 +94,27 @@ function getStepStatus(stepStatus: string, currentStatus: string): 'completed' |
   return 'pending';
 }
 
-// Shimmer/glow animation component
-function ShimmerText({ children, className }: { children: React.ReactNode; className?: string }) {
-  return (
-    <span className={cn("relative inline-flex", className)}>
-      <span className="relative z-10">{children}</span>
-      <motion.span
-        className="absolute inset-0 bg-gradient-to-r from-transparent via-primary/30 to-transparent"
-        animate={{
-          x: ['-100%', '100%'],
-        }}
-        transition={{
-          duration: 1.5,
-          repeat: Infinity,
-          ease: "linear",
-        }}
-        style={{ 
-          maskImage: 'linear-gradient(to right, transparent, black, transparent)',
-          WebkitMaskImage: 'linear-gradient(to right, transparent, black, transparent)',
-        }}
-      />
-    </span>
-  );
-}
-
-// Tool indicator with shimmer effect
+// Tool indicator with clean shimmer effect
 function ToolIndicator({ tool, icon: Icon }: { tool: string; icon: typeof Wrench }) {
   return (
     <motion.div
       initial={{ opacity: 0, scale: 0.9 }}
       animate={{ opacity: 1, scale: 1 }}
       exit={{ opacity: 0, scale: 0.9 }}
-      className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-primary/10 border border-primary/20 text-primary text-xs font-medium"
+      className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-primary/10 border border-primary/20 text-xs font-medium"
     >
-      <motion.div
-        animate={{ rotate: 360 }}
-        transition={{ duration: 2, repeat: Infinity, ease: "linear" }}
-      >
-        <Icon className="w-3.5 h-3.5" />
-      </motion.div>
-      <ShimmerText>{tool}</ShimmerText>
+      <Icon className="w-3.5 h-3.5 text-primary" />
+      <span className="animate-shimmer">{tool}</span>
     </motion.div>
   );
 }
 
-// Processing indicator with shimmer
+// Clean processing indicator with shimmer text only
 function ProcessingIndicator() {
   return (
     <div className="flex items-center gap-2 py-2">
-      <div className="relative flex items-center gap-1">
-        {[0, 1, 2].map((i) => (
-          <motion.div
-            key={i}
-            className="w-1.5 h-1.5 rounded-full bg-primary"
-            animate={{
-              scale: [1, 1.5, 1],
-              opacity: [0.5, 1, 0.5],
-            }}
-            transition={{
-              duration: 1,
-              repeat: Infinity,
-              delay: i * 0.2,
-            }}
-          />
-        ))}
-      </div>
-      <span className="relative overflow-hidden">
-        <ShimmerText className="text-muted-foreground text-sm">
-          Processing...
-        </ShimmerText>
+      <span className="animate-shimmer text-sm font-medium">
+        Processing...
       </span>
     </div>
   );
@@ -185,6 +139,42 @@ export default function BuildDetailPage() {
     }
     return null;
   }, [logs, hasMore]);
+
+  // State for merge operation
+  const [isMerging, setIsMerging] = useState(false);
+  const [mergeStatus, setMergeStatus] = useState<'idle' | 'merged' | 'deploying' | 'deployed'>('idle');
+
+  // Handle PR merge
+  const handleMergePR = async () => {
+    if (!build?.prNumber) return;
+    
+    setIsMerging(true);
+    try {
+      const response = await fetch('/api/github/merge', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          buildId: build.id,
+          prNumber: build.prNumber,
+        }),
+      });
+      
+      const result = await response.json();
+      
+      if (result.success) {
+        setMergeStatus(result.data.deploymentTriggered ? 'deploying' : 'merged');
+        // Refetch build to update logs
+        refetchBuild();
+      } else {
+        alert(result.error || 'Failed to merge PR');
+      }
+    } catch (error) {
+      console.error('Merge error:', error);
+      alert('Failed to merge PR');
+    } finally {
+      setIsMerging(false);
+    }
+  };
 
   // Auto-scroll to bottom when new logs arrive
   useEffect(() => {
@@ -268,12 +258,40 @@ export default function BuildDetailPage() {
               {isInProgress ? 'Building' : isCompleted ? 'Completed' : 'Failed'}
             </div>
             {build.prUrl && (
-              <a href={build.prUrl} target="_blank" rel="noopener noreferrer">
-                <Button variant="outline">
-                  <ExternalLink className="w-4 h-4 mr-2" />
-                  View PR #{build.prNumber}
-                </Button>
-              </a>
+              <>
+                <a href={build.prUrl} target="_blank" rel="noopener noreferrer">
+                  <Button variant="outline">
+                    <ExternalLink className="w-4 h-4 mr-2" />
+                    View PR #{build.prNumber}
+                  </Button>
+                </a>
+                {mergeStatus === 'idle' && (
+                  <Button 
+                    onClick={handleMergePR} 
+                    disabled={isMerging}
+                    className="bg-green-600 hover:bg-green-700"
+                  >
+                    {isMerging ? (
+                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    ) : (
+                      <GitMerge className="w-4 h-4 mr-2" />
+                    )}
+                    {isMerging ? 'Merging...' : 'Merge PR'}
+                  </Button>
+                )}
+                {mergeStatus === 'merged' && (
+                  <div className="flex items-center gap-2 px-4 py-2 rounded-lg bg-green-500/10 text-green-400">
+                    <CheckCircle2 className="w-4 h-4" />
+                    Merged
+                  </div>
+                )}
+                {mergeStatus === 'deploying' && (
+                  <div className="flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-500/10 text-blue-400">
+                    <Rocket className="w-4 h-4 animate-pulse" />
+                    <span className="animate-shimmer">Deploying...</span>
+                  </div>
+                )}
+              </>
             )}
             {isFailed && (
               <Button variant="outline" onClick={() => window.location.reload()}>
@@ -403,38 +421,23 @@ export default function BuildDetailPage() {
                   return (
                     <div key={step.id} className="flex items-start gap-3">
                       <div className="relative">
-                        <motion.div
+                        <div
                           className={cn(
-                            "w-8 h-8 rounded-full flex items-center justify-center relative",
+                            "w-8 h-8 rounded-full flex items-center justify-center",
                             isStepCompleted && "bg-green-500/20 text-green-400",
-                            isStepActive && "bg-blue-500/20 text-blue-400",
+                            isStepActive && "bg-primary/20 text-primary",
                             isStepPending && "bg-muted text-muted-foreground",
                             isStepFailed && "bg-red-500/20 text-red-400"
                           )}
                         >
-                          {/* Glow effect for active step */}
-                          {isStepActive && (
-                            <motion.div
-                              className="absolute inset-0 rounded-full bg-blue-500/20"
-                              animate={{
-                                scale: [1, 1.5, 1],
-                                opacity: [0.5, 0, 0.5],
-                              }}
-                              transition={{
-                                duration: 2,
-                                repeat: Infinity,
-                              }}
-                            />
-                          )}
-                          
                           {isStepActive ? (
-                            <Loader2 className="w-4 h-4 animate-spin relative z-10" />
+                            <Loader2 className="w-4 h-4 animate-spin" />
                           ) : isStepFailed ? (
                             <XCircle className="w-4 h-4" />
                           ) : (
                             <StepIcon className="w-4 h-4" />
                           )}
-                        </motion.div>
+                        </div>
                         {i < buildSteps.length - 1 && (
                           <div
                             className={cn(
@@ -457,9 +460,9 @@ export default function BuildDetailPage() {
                           <p className="text-xs text-green-400">Completed</p>
                         )}
                         {isStepActive && (
-                          <ShimmerText className="text-xs text-blue-400">
+                          <span className="text-xs animate-shimmer">
                             In progress...
-                          </ShimmerText>
+                          </span>
                         )}
                         {isStepFailed && (
                           <p className="text-xs text-red-400">Failed</p>

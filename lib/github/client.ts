@@ -174,6 +174,49 @@ export class GitHubClient {
     }
 
     /**
+     * Merge a pull request
+     */
+    async mergePullRequest(
+        prNumber: number,
+        mergeMethod: 'merge' | 'squash' | 'rebase' = 'squash'
+    ): Promise<{ merged: boolean; sha: string; message: string }> {
+        const { data } = await this.octokit.rest.pulls.merge({
+            owner: this.owner,
+            repo: this.repo,
+            pull_number: prNumber,
+            merge_method: mergeMethod,
+        });
+
+        return {
+            merged: data.merged,
+            sha: data.sha,
+            message: data.message,
+        };
+    }
+
+    /**
+     * Get pull request details
+     */
+    async getPullRequest(prNumber: number): Promise<GitHubPRResult> {
+        const { data } = await this.octokit.rest.pulls.get({
+            owner: this.owner,
+            repo: this.repo,
+            pull_number: prNumber,
+        });
+
+        return {
+            id: data.id,
+            number: data.number,
+            url: data.html_url,
+            title: data.title,
+            state: data.state,
+            head: {
+                ref: data.head.ref,
+            },
+        };
+    }
+
+    /**
      * Get appropriate labels for a cluster
      */
     private getLabelsForCluster(cluster: Cluster): string[] {

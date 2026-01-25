@@ -22,6 +22,7 @@ import {
   RotateCcw,
   Loader2,
   Plug,
+  Rocket,
 } from "lucide-react";
 import { useProjects } from "@/lib/contexts/project-context";
 import Link from "next/link";
@@ -34,6 +35,7 @@ export default function SettingsPage() {
   const [installCommand, setInstallCommand] = useState("npm install");
   const [buildCommand, setBuildCommand] = useState("npm run build");
   const [testCommand, setTestCommand] = useState("npm test");
+  const [vercelDeployHook, setVercelDeployHook] = useState("");
   const [allowWorkflowEdits, setAllowWorkflowEdits] = useState(false);
   const [maxIterations, setMaxIterations] = useState("3");
   const [protectedDirs, setProtectedDirs] = useState(".github, .env, config");
@@ -48,6 +50,7 @@ export default function SettingsPage() {
       setInstallCommand(selectedProject.installCommand || "npm install");
       setBuildCommand(selectedProject.buildCommand || "npm run build");
       setTestCommand(selectedProject.testCommand || "npm test");
+      setVercelDeployHook(selectedProject.vercelDeployHook || "");
       setHasChanges(false);
     }
   }, [selectedProject]);
@@ -69,6 +72,7 @@ export default function SettingsPage() {
           installCommand,
           buildCommand,
           testCommand,
+          vercelDeployHook: vercelDeployHook || null,
         }),
       });
       
@@ -93,6 +97,7 @@ export default function SettingsPage() {
       setInstallCommand(selectedProject.installCommand || "npm install");
       setBuildCommand(selectedProject.buildCommand || "npm run build");
       setTestCommand(selectedProject.testCommand || "npm test");
+      setVercelDeployHook(selectedProject.vercelDeployHook || "");
       setHasChanges(false);
     }
   };
@@ -260,6 +265,34 @@ export default function SettingsPage() {
                       className="font-mono"
                     />
                   </div>
+                </div>
+              </div>
+
+              <Separator />
+
+              <div className="space-y-4">
+                <div className="flex items-center gap-2">
+                  <Rocket className="w-5 h-5 text-primary" />
+                  <h4 className="font-medium">Deployment</h4>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="vercelDeployHook">Vercel Deploy Hook URL</Label>
+                  <p className="text-sm text-muted-foreground">
+                    Webhook URL from Vercel to trigger deployments after PR merge
+                  </p>
+                  <Input
+                    id="vercelDeployHook"
+                    value={vercelDeployHook}
+                    onChange={(e) => {
+                      setVercelDeployHook(e.target.value);
+                      handleChange();
+                    }}
+                    placeholder="https://api.vercel.com/v1/integrations/deploy/..."
+                    className="font-mono"
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Find this in Vercel Dashboard → Project → Settings → Git → Deploy Hooks
+                  </p>
                 </div>
               </div>
             </CardContent>
