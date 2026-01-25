@@ -106,6 +106,7 @@ export async function POST(request: NextRequest) {
 
         // Trigger Vercel deployment if deploy hook is configured
         let deploymentTriggered = false;
+        
         if (project.vercel_deploy_hook) {
             await addBuildLog(buildId, 'Triggering Vercel deployment...', 'info');
 
@@ -116,7 +117,17 @@ export async function POST(request: NextRequest) {
 
                 if (deployResponse.ok) {
                     deploymentTriggered = true;
+                    const deployData = await deployResponse.json().catch(() => null);
+                    
                     await addBuildLog(buildId, 'Vercel deployment triggered successfully', 'success');
+                    
+                    // Vercel deploy hooks typically return deployment info
+                    if (deployData?.url) {
+                        await addBuildLog(buildId, `Deployment URL: ${deployData.url}`, 'info');
+                    }
+                    
+                    // Note: Deployment completion will be detected by the UI polling logs
+                    // Most Vercel deployments complete within 15-30 seconds
                 } else {
                     await addBuildLog(
                         buildId,

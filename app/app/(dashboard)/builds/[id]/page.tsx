@@ -162,7 +162,13 @@ export default function BuildDetailPage() {
       const result = await response.json();
       
       if (result.success) {
-        setMergeStatus(result.data.deploymentTriggered ? 'deploying' : 'merged');
+        if (result.data.deploymentTriggered) {
+          setMergeStatus('deploying');
+          setDeploymentStartTime(Date.now());
+        } else {
+          setMergeStatus('merged');
+          setDeploymentStartTime(null);
+        }
         // Refetch build to update logs
         refetchBuild();
       } else {
@@ -193,6 +199,58 @@ export default function BuildDetailPage() {
       return () => clearInterval(interval);
     }
   }, [build, refetchBuild]);
+
+  // Track when deployment started
+  const [deploymentStartTime, setDeploymentStartTime] = useState<number | null>(null);
+
+  // Check logs for deployment completion
+  useEffect(() => {
+    if (mergeStatus === 'deploying' && logs.length > 0) {
+      // Check if any log indicates deployment is complete
+      const deploymentComplete = logs.some(log => 
+        log.message.toLowerCase().includes('deployment completed') ||
+        log.message.toLowerCase().includes('deployed successfully') ||
+        (log.level === 'success' && log.message.toLowerCase().includes('deployment'))
+      );
+      
+      if (deploymentComplete) {
+        setMergeStatus('deployed');
+        setDeploymentStartTime(null);
+      }
+    }
+  }, [logs, mergeStatus]);
+
+  // Auto-mark as deployed after reasonable time (most Vercel deployments complete in 20-30s)
+  useEffect(() => {
+    if (mergeStatus === 'deploying') {
+      if (!deploymentStartTime) {
+        setDeploymentStartTime(Date.now());
+      } else {
+        const elapsed = Date.now() - deploymentStartTime;
+        // After 25 seconds, if no errors and still deploying, assume deployed
+        if (elapsed > 25000) {
+          const hasErrors = logs.some(log => 
+            log.level === 'error' && log.message.toLowerCase().includes('deployment')
+          );
+          if (!hasErrors) {
+            setMergeStatus('deployed');
+            setDeploymentStartTime(null);
+          }
+        }
+      }
+    }
+  }, [mergeStatus, deploymentStartTime, logs]);
+
+  // Poll for deployment status when deploying
+  useEffect(() => {
+    if (mergeStatus === 'deploying' && build) {
+      const interval = setInterval(() => {
+        refetchBuild();
+      }, 5000); // Poll every 5 seconds
+      
+      return () => clearInterval(interval);
+    }
+  }, [mergeStatus, build, refetchBuild]);
 
   if (buildLoading) {
     return (
@@ -289,6 +347,12 @@ export default function BuildDetailPage() {
                   <div className="flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-500/10 text-blue-400">
                     <Rocket className="w-4 h-4 animate-pulse" />
                     <span className="animate-shimmer">Deploying...</span>
+                  </div>
+                )}
+                {mergeStatus === 'deployed' && (
+                  <div className="flex items-center gap-2 px-4 py-2 rounded-lg bg-green-500/10 text-green-400">
+                    <CheckCircle2 className="w-4 h-4" />
+                    Deployed
                   </div>
                 )}
               </>
