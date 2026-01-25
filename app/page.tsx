@@ -390,28 +390,28 @@ function StepCard({
   color: "orange" | "blue" | "green";
 }) {
   const colorClasses = {
-    orange: "from-orange-500 to-red-600 bg-orange-500/10 text-orange-400",
-    blue: "from-blue-500 to-cyan-600 bg-blue-500/10 text-blue-400",
-    green: "from-green-500 to-emerald-600 bg-green-500/10 text-green-400",
+    orange: "from-orange-500 to-red-600 bg-orange-500/10 glow-orange",
+    blue: "from-blue-500 to-cyan-600 bg-blue-500/10 glow-blue",
+    green: "from-green-500 to-emerald-600 bg-green-500/10 glow-green",
   };
 
   return (
     <motion.div
-      className="relative group h-full"
-      whileHover={{ y: -8 }}
-      transition={{ type: "spring", stiffness: 300, damping: 20 }}
+      className={`relative group rounded-2xl border bg-card overflow-hidden ${colorClasses[color].split(" ").pop()}`}
+      whileHover={{ y: -4 }}
+      transition={{ duration: 0.2 }}
     >
-      <div className={`absolute -inset-px bg-gradient-to-br ${colorClasses[color].split(" ")[0]} ${colorClasses[color].split(" ")[1]} rounded-2xl opacity-0 group-hover:opacity-10 transition-opacity blur-xl`} />
-      <div className="relative rounded-2xl border bg-card p-8 h-full flex flex-col items-center text-center">
-        <div className={`w-20 h-20 rounded-2xl bg-gradient-to-br ${colorClasses[color].split(" ")[0]} ${colorClasses[color].split(" ")[1]} flex items-center justify-center text-white mb-6 shadow-2xl`}>
-          {icon}
+      <div className="p-8 h-full">
+        <div className="flex items-center gap-4 mb-6">
+          <div className={`w-12 h-12 rounded-full bg-gradient-to-br ${colorClasses[color].split(" ")[0]} ${colorClasses[color].split(" ")[1]} flex items-center justify-center text-white shadow-lg`}>
+            {icon}
+          </div>
+          <div>
+            <h3 className="text-xl font-bold text-white">{title}</h3>
+            <p className="text-xs text-muted-foreground">Automated Pipeline</p>
+          </div>
         </div>
-        <h3 className="text-2xl font-bold mb-4 bg-clip-text text-transparent bg-gradient-to-b from-white to-white/60">
-          {title}
-        </h3>
-        <p className="text-muted-foreground leading-relaxed text-lg">
-          {description}
-        </p>
+        <p className="text-muted-foreground leading-relaxed">{description}</p>
       </div>
     </motion.div>
   );
