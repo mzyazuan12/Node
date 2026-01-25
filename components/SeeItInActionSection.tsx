@@ -1,19 +1,13 @@
 "use client";
 
-/**
- * Scroll-hijacking "See it in action" section
- * Locks vertical scroll when in view and uses wheel to animate progress
- */
-
 import { useRef, useState, useEffect, useCallback } from "react";
-import { motion, useMotionValue, useTransform, animate, MotionValue } from "framer-motion";
+import { motion, useMotionValue, useTransform, MotionValue } from "framer-motion";
 import {
   ArrowUp,
   ArrowDown,
   MessageCircle,
   Share,
   Bookmark,
-  MoreHorizontal,
   Search,
   Sparkles,
   PenTool,
@@ -22,12 +16,28 @@ import {
   GitPullRequest,
   Rocket,
   Layers,
+  TrendingUp,
   Hammer,
   Clock,
   Bug,
   Github,
+  Palette,
+  MessageSquare,
+  ArrowUpRight,
+  RefreshCw,
   type LucideIcon,
 } from "lucide-react";
+import {
+  AreaChart,
+  Area,
+  XAxis,
+  YAxis,
+  Tooltip,
+  ResponsiveContainer,
+  PieChart,
+  Pie,
+  Cell,
+} from "recharts";
 
 interface LogEntry {
   time: string;
@@ -56,37 +66,33 @@ export function SeeItInActionSection() {
   const [isComplete, setIsComplete] = useState(false);
   const [logIndex, setLogIndex] = useState(0);
   const [showDashboard, setShowDashboard] = useState(false);
-  const [showNodeText, setShowNodeText] = useState(false);
 
   const progress = useMotionValue(0);
 
-  const titleOpacity = useTransform(progress, [0, 0.05, 0.1], [1, 1, 0]);
-  const titleScale = useTransform(progress, [0, 0.15], [1, 5]);
+  const titleOpacity = useTransform(progress, [0, 0.08, 0.15], [1, 1, 0]);
+  const titleScale = useTransform(progress, [0.05, 0.2], [1, 5]);
 
-  const screenOpacity = useTransform(progress, [0.08, 0.15], [0, 1]);
-  const screenScale = useTransform(progress, [0.08, 0.2], [0.5, 1]);
+  const screenOpacity = useTransform(progress, [0.12, 0.2], [0, 1]);
+  const screenScale = useTransform(progress, [0.12, 0.25], [0.5, 1]);
 
-  const orangeGradientProgress = useTransform(progress, [0.1, 0.3], [0, 100]);
+  const orangeGradientProgress = useTransform(progress, [0.15, 0.35], [0, 100]);
   
-  const redditOpacity = useTransform(progress, [0.2, 0.28], [0, 1]);
-  const redditY = useTransform(progress, [0.2, 0.28], [100, 0]);
+  const redditOpacity = useTransform(progress, [0.25, 0.33], [0, 1]);
+  const redditY = useTransform(progress, [0.25, 0.33], [100, 0]);
 
-  const pipelineOpacity = useTransform(progress, [0.3, 0.35], [0, 1]);
-  const pipelineProgress = useTransform(progress, [0.35, 0.5], [0, 100]);
+  const pipelineOpacity = useTransform(progress, [0.35, 0.4], [0, 1]);
+  const pipelineProgress = useTransform(progress, [0.4, 0.55], [0, 100]);
 
-  const logsOpacity = useTransform(progress, [0.4, 0.45], [0, 1]);
+  const logsOpacity = useTransform(progress, [0.45, 0.5], [0, 1]);
   
   const bgWhiteProgress = useTransform(progress, [0.75, 0.85], [0, 1]);
   const dashboardOpacity = useTransform(progress, [0.78, 0.88], [0, 1]);
   const dashboardScale = useTransform(progress, [0.78, 0.9], [0.8, 1]);
 
-  const nodeTextY = useTransform(progress, [0.9, 0.98], [400, 0]);
-  const nodeTextOpacity = useTransform(progress, [0.9, 0.95], [0, 1]);
-
   useEffect(() => {
     const unsubscribe = progress.on("change", (latest) => {
-      if (latest > 0.45 && latest < 0.75) {
-        const logProgress = (latest - 0.45) / 0.3;
+      if (latest > 0.5 && latest < 0.75) {
+        const logProgress = (latest - 0.5) / 0.25;
         const newIndex = Math.min(Math.floor(logProgress * MOCK_LOGS.length * 1.2), MOCK_LOGS.length);
         setLogIndex(newIndex);
       } else if (latest >= 0.75) {
@@ -96,7 +102,6 @@ export function SeeItInActionSection() {
       }
 
       setShowDashboard(latest > 0.78);
-      setShowNodeText(latest > 0.88);
       setIsComplete(latest >= 1);
     });
 
@@ -107,20 +112,28 @@ export function SeeItInActionSection() {
     const container = containerRef.current;
     if (!container) return;
 
+    const checkCenterPosition = () => {
+      const rect = container.getBoundingClientRect();
+      const viewportHeight = window.innerHeight;
+      const elementCenter = rect.top + rect.height / 2;
+      const viewportCenter = viewportHeight / 2;
+      const tolerance = viewportHeight * 0.15;
+      
+      return Math.abs(elementCenter - viewportCenter) < tolerance;
+    };
+
     const observer = new IntersectionObserver(
       (entries) => {
         const entry = entries[0];
-        if (entry.isIntersecting && entry.intersectionRatio > 0.5) {
-          if (!isComplete) {
-            setIsLocked(true);
-          }
+        if (entry.isIntersecting && !isComplete && checkCenterPosition()) {
+          setIsLocked(true);
         } else if (!entry.isIntersecting) {
           if (progress.get() === 0) {
             setIsLocked(false);
           }
         }
       },
-      { threshold: [0, 0.5, 1] }
+      { threshold: [0, 0.3, 0.5, 0.7, 1] }
     );
 
     observer.observe(container);
@@ -172,6 +185,11 @@ export function SeeItInActionSection() {
       if (!container || isLocked) return;
 
       const rect = container.getBoundingClientRect();
+      const viewportHeight = window.innerHeight;
+      const elementCenter = rect.top + rect.height / 2;
+      const viewportCenter = viewportHeight / 2;
+      const tolerance = viewportHeight * 0.15;
+      const isCentered = Math.abs(elementCenter - viewportCenter) < tolerance;
       
       if (isComplete && rect.top >= 0) {
         setIsComplete(false);
@@ -179,7 +197,7 @@ export function SeeItInActionSection() {
         setIsLocked(true);
       }
       
-      if (!isComplete && rect.top <= window.innerHeight * 0.5 && rect.bottom > 0) {
+      if (!isComplete && isCentered && rect.bottom > 0) {
         if (progress.get() === 0) {
           setIsLocked(true);
         }
@@ -274,32 +292,33 @@ export function SeeItInActionSection() {
               {showDashboard && (
                 <motion.div
                   style={{ opacity: dashboardOpacity, scale: dashboardScale }}
-                  className="absolute inset-0 bg-white overflow-hidden z-30"
+                  className="absolute inset-0 overflow-hidden z-30"
                 >
-                  <DashboardShowcase />
+                  <ActualDashboardShowcase />
                 </motion.div>
               )}
             </div>
           </div>
         </motion.div>
-
-        {showNodeText && (
-          <motion.div
-            className="absolute bottom-0 left-0 right-0 z-10 pointer-events-none"
-            style={{ y: nodeTextY, opacity: nodeTextOpacity }}
-          >
-            <h2
-              className="text-[22vw] font-black text-center leading-none tracking-tighter pb-4"
-              style={{ fontFamily: "'JetBrains Mono', 'SF Mono', 'Fira Code', monospace" }}
-            >
-              <span className="bg-gradient-to-b from-gray-900 via-gray-700 to-gray-500 bg-clip-text text-transparent">
-                Node
-              </span>
-            </h2>
-          </motion.div>
-        )}
       </div>
     </section>
+  );
+}
+
+export function NodeTextReveal() {
+  return (
+    <div className="relative z-20 bg-black overflow-hidden -mt-1">
+      <div className="sticky top-0 z-30">
+        <h2
+          className="text-[22vw] font-black text-center leading-none tracking-tighter py-8"
+          style={{ fontFamily: "'JetBrains Mono', 'SF Mono', 'Fira Code', monospace" }}
+        >
+          <span className="bg-gradient-to-b from-orange-500 via-orange-400 to-orange-300 bg-clip-text text-transparent">
+            Node
+          </span>
+        </h2>
+      </div>
+    </div>
   );
 }
 
@@ -429,93 +448,156 @@ function BuildLogsTerminal({ logs, totalLogs }: { logs: LogEntry[]; totalLogs: n
   );
 }
 
-function DashboardShowcase() {
-  return (
-    <div className="bg-[#f8f9fa] h-full overflow-hidden flex flex-col">
-      <div className="border-b border-gray-200 px-6 py-4 flex items-center justify-between bg-white shrink-0">
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 bg-black rounded-lg flex items-center justify-center">
-            <span className="text-white font-bold text-sm">N</span>
-          </div>
-          <span className="font-bold text-gray-900">Node Dashboard</span>
-        </div>
-        <div className="flex items-center gap-6">
-          <div className="hidden md:flex items-center gap-2 text-xs text-gray-400">
-            <Search className="w-4 h-4" />
-            <span>Search feedback...</span>
-          </div>
-          <div className="w-8 h-8 rounded-full bg-gray-200" />
-        </div>
-      </div>
+const MOCK_CLUSTERS = [
+  { id: "1", title: "Dark mode persistence issues", type: "bug", severity: 8, posts: 156, time: "2h ago" },
+  { id: "2", title: "Add keyboard shortcuts support", type: "feature", severity: 6, posts: 89, time: "4h ago" },
+  { id: "3", title: "Mobile navigation UX improvements", type: "ux", severity: 5, posts: 67, time: "6h ago" },
+  { id: "4", title: "Performance lag on large datasets", type: "bug", severity: 9, posts: 234, time: "1h ago" },
+];
 
-      <div className="p-6 flex-1 overflow-auto space-y-6">
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          {[
-            { label: "Active Monitors", value: "24", icon: Search, color: "orange" },
-            { label: "AI Generations", value: "1,284", icon: Sparkles, color: "blue" },
-            { label: "PRs Created", value: "412", icon: GitPullRequest, color: "green" },
-            { label: "Time Saved", value: "128h", icon: Clock, color: "purple" },
-          ].map((stat) => (
-            <div key={stat.label} className="bg-white rounded-xl p-4 border border-gray-100 shadow-sm">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-xs text-gray-500">{stat.label}</span>
-                <stat.icon className="w-4 h-4 text-gray-300" />
+const MOCK_SEVERITY_DATA = [
+  { date: "Mon", severity: 6 },
+  { date: "Tue", severity: 8 },
+  { date: "Wed", severity: 5 },
+  { date: "Thu", severity: 9 },
+  { date: "Fri", severity: 7 },
+  { date: "Sat", severity: 4 },
+  { date: "Sun", severity: 8 },
+];
+
+const MOCK_TYPE_DATA = [
+  { name: "Bug", value: 12, color: "#EF4444" },
+  { name: "Feature", value: 8, color: "#3B82F6" },
+  { name: "UX", value: 5, color: "#A855F7" },
+];
+
+function ActualDashboardShowcase() {
+  const statCards = [
+    { title: "Top Cluster", value: "Dark mode persist...", change: "Severity: 8", icon: TrendingUp, color: "orange" },
+    { title: "Open Clusters", value: "24", change: "32 total", icon: Layers, color: "blue" },
+    { title: "Builds in Progress", value: "3", change: "+2 from yesterday", icon: Hammer, color: "yellow" },
+    { title: "PRs This Week", value: "12", change: "+4 merged", icon: GitPullRequest, color: "green" },
+  ];
+
+  return (
+    <div className="bg-black h-full overflow-hidden flex flex-col">
+      <div className="p-4 md:p-6 flex-1 overflow-auto space-y-4 md:space-y-6">
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-xl md:text-2xl font-bold text-white">Dashboard</h1>
+            <p className="text-white/50 text-sm">Project: acme-webapp</p>
+          </div>
+          <button className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-white/10 text-white/70 text-sm hover:bg-white/5">
+            <RefreshCw className="w-4 h-4" />
+            <span className="hidden md:inline">Refresh</span>
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
+          {statCards.map((card) => (
+            <div key={card.title} className="relative overflow-hidden rounded-xl border border-white/10 bg-white/5 p-3 md:p-4">
+              <div className="flex items-center justify-between pb-1 md:pb-2">
+                <span className="text-[10px] md:text-xs font-medium text-white/50">{card.title}</span>
+                <card.icon className="h-3 w-3 md:h-4 md:w-4 text-white/30" />
               </div>
-              <p className="text-xl font-bold text-gray-900">{stat.value}</p>
+              <div className="text-lg md:text-2xl font-bold text-white truncate">{card.value}</div>
+              <p className="text-[10px] md:text-xs text-white/40 mt-1">{card.change}</p>
+              <div className={`absolute bottom-0 left-0 right-0 h-1 bg-gradient-to-r ${
+                card.color === "orange" ? "from-orange-500 to-red-500" :
+                card.color === "blue" ? "from-blue-500 to-cyan-500" :
+                card.color === "yellow" ? "from-yellow-500 to-orange-500" :
+                "from-green-500 to-emerald-500"
+              }`} />
             </div>
           ))}
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="bg-white rounded-xl border border-gray-100 p-6 shadow-sm">
-            <h3 className="font-bold text-gray-900 mb-4">Ecosystem Sync</h3>
-            <div className="space-y-4">
-              <div className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
-                <div className="flex items-center gap-4">
-                  <div className="w-10 h-10 bg-black rounded-lg flex items-center justify-center text-white">
-                    <Github className="w-6 h-6" />
-                  </div>
-                  <div>
-                    <p className="font-bold text-sm text-gray-900">GitHub Enterprise</p>
-                    <p className="text-xs text-green-600">Active • 12 Repositories</p>
-                  </div>
-                </div>
-                <div className="px-3 py-1 bg-white border border-gray-200 rounded text-[10px] font-bold">MANAGE</div>
-              </div>
-              <div className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
-                <div className="flex items-center gap-4">
-                  <div className="w-10 h-10 bg-white border border-gray-200 rounded-lg flex items-center justify-center">
-                    <svg className="w-6 h-6" viewBox="0 0 76 65" fill="black"><path d="M37.5274 0L75.0548 65H0L37.5274 0Z"/></svg>
-                  </div>
-                  <div>
-                    <p className="font-bold text-sm text-gray-900">Vercel Deployment</p>
-                    <p className="text-xs text-green-600">Active • 4 Projects</p>
-                  </div>
-                </div>
-                <div className="px-3 py-1 bg-white border border-gray-200 rounded text-[10px] font-bold">MANAGE</div>
-              </div>
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 md:gap-6">
+          <div className="lg:col-span-2 rounded-xl border border-white/10 bg-white/5 p-4 md:p-6">
+            <h3 className="text-base md:text-lg font-bold text-white mb-4">Severity Overview</h3>
+            <div className="h-40 md:h-48">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={MOCK_SEVERITY_DATA}>
+                  <defs>
+                    <linearGradient id="severityGradientDemo" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#FF4500" stopOpacity={0.3} />
+                      <stop offset="95%" stopColor="#FF4500" stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
+                  <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{ fill: "#888", fontSize: 10 }} />
+                  <YAxis axisLine={false} tickLine={false} tick={{ fill: "#888", fontSize: 10 }} domain={[0, 10]} />
+                  <Area type="monotone" dataKey="severity" stroke="#FF4500" strokeWidth={2} fill="url(#severityGradientDemo)" />
+                </AreaChart>
+              </ResponsiveContainer>
             </div>
           </div>
 
-          <div className="bg-white rounded-xl border border-gray-100 p-6 shadow-sm">
-            <h3 className="font-bold text-gray-900 mb-4">Recent Pipelines</h3>
-            <div className="space-y-4">
-              {[1, 2, 3].map((i) => (
-                <div key={i} className="flex items-center gap-4">
-                  <div className="w-2 h-2 rounded-full bg-green-500" />
-                  <div className="flex-1">
-                    <div className="flex justify-between items-center">
-                      <p className="text-sm font-bold text-gray-900">Fix persistence in dark mode</p>
-                      <span className="text-[10px] text-gray-400">{i}h ago</span>
-                    </div>
-                    <div className="flex gap-2 mt-1">
-                      <span className="text-[10px] bg-orange-50 text-orange-600 px-2 rounded">REDDIT</span>
-                      <span className="text-[10px] bg-blue-50 text-blue-600 px-2 rounded">MERGED</span>
-                    </div>
-                  </div>
+          <div className="rounded-xl border border-white/10 bg-white/5 p-4 md:p-6">
+            <h3 className="text-base md:text-lg font-bold text-white mb-4">Clusters by Type</h3>
+            <div className="h-32 md:h-36">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie data={MOCK_TYPE_DATA} cx="50%" cy="50%" innerRadius={35} outerRadius={50} paddingAngle={5} dataKey="value">
+                    {MOCK_TYPE_DATA.map((entry, index) => (
+                      <Cell key={`cell-${index}`} fill={entry.color} />
+                    ))}
+                  </Pie>
+                </PieChart>
+              </ResponsiveContainer>
+            </div>
+            <div className="flex justify-center gap-4 mt-2">
+              {MOCK_TYPE_DATA.map((item) => (
+                <div key={item.name} className="flex items-center gap-1.5">
+                  <div className="w-2 h-2 rounded-full" style={{ backgroundColor: item.color }} />
+                  <span className="text-[10px] md:text-xs text-white/50">{item.name}</span>
                 </div>
               ))}
             </div>
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-white/10 bg-white/5">
+          <div className="flex items-center justify-between p-4 md:p-6 pb-2 md:pb-4">
+            <h3 className="text-base md:text-lg font-bold text-white">Latest Clusters</h3>
+            <button className="flex items-center gap-1 text-white/50 text-xs hover:text-white">
+              View all <ArrowUpRight className="w-3 h-3" />
+            </button>
+          </div>
+          <div className="px-4 md:px-6 pb-4 md:pb-6 space-y-3">
+            {MOCK_CLUSTERS.map((cluster) => (
+              <div key={cluster.id} className="flex items-center justify-between p-3 md:p-4 rounded-lg border border-white/5 bg-white/5 hover:bg-white/10 transition-colors">
+                <div className="flex items-center gap-3 md:gap-4">
+                  <div className={`w-8 h-8 md:w-10 md:h-10 rounded-lg flex items-center justify-center ${
+                    cluster.type === "bug" ? "bg-red-500/10 text-red-400" :
+                    cluster.type === "feature" ? "bg-blue-500/10 text-blue-400" :
+                    "bg-purple-500/10 text-purple-400"
+                  }`}>
+                    {cluster.type === "bug" ? <Bug className="w-4 h-4 md:w-5 md:h-5" /> :
+                     cluster.type === "feature" ? <Sparkles className="w-4 h-4 md:w-5 md:h-5" /> :
+                     <Palette className="w-4 h-4 md:w-5 md:h-5" />}
+                  </div>
+                  <div>
+                    <p className="font-medium text-white text-sm md:text-base">{cluster.title}</p>
+                    <div className="flex items-center gap-3 text-[10px] md:text-xs text-white/40">
+                      <span className="flex items-center gap-1"><MessageSquare className="w-3 h-3" /> {cluster.posts} posts</span>
+                      <span className="flex items-center gap-1"><Clock className="w-3 h-3" /> {cluster.time}</span>
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 md:gap-3">
+                  <span className={`px-2 py-0.5 rounded text-[10px] md:text-xs font-medium ${
+                    cluster.type === "bug" ? "bg-red-500/20 text-red-400" :
+                    cluster.type === "feature" ? "bg-blue-500/20 text-blue-400" :
+                    "bg-purple-500/20 text-purple-400"
+                  }`}>{cluster.type}</span>
+                  <div className={`px-2 md:px-3 py-0.5 md:py-1 rounded-full text-xs font-medium ${
+                    cluster.severity >= 7 ? "bg-red-500/20 text-red-400" :
+                    cluster.severity >= 5 ? "bg-yellow-500/20 text-yellow-400" :
+                    "bg-green-500/20 text-green-400"
+                  }`}>{cluster.severity}</div>
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       </div>

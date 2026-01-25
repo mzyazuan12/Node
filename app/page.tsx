@@ -9,7 +9,7 @@ import { motion } from "framer-motion";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { InteractiveNodeBg } from "@/components/InteractiveNodeBg";
-import { SeeItInActionSection } from "@/components/SeeItInActionSection";
+import { SeeItInActionSection, NodeTextReveal } from "@/components/SeeItInActionSection";
 import {
   Github,
   ArrowRight,
@@ -181,27 +181,29 @@ export default function LandingPage() {
         </section>
       </main>
 
-      <footer className="border-t border-white/5 py-20 px-6 bg-black">
-        <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-10">
-          <div className="flex items-center gap-2">
-            <Image 
-              src="/file.svg" 
-              alt="Node" 
-              width={120} 
-              height={40} 
-            />
+      <footer className="border-t border-white/5 py-20 px-6 bg-black relative z-30">
+          <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-10">
+            <div className="flex items-center gap-2">
+              <Image 
+                src="/file.svg" 
+                alt="Node" 
+                width={120} 
+                height={40} 
+              />
+            </div>
+            <div className="flex items-center gap-8 text-sm text-white/40 font-medium">
+              <Link href="#" className="hover:text-white transition-colors">Documentation</Link>
+              <Link href="#" className="hover:text-white transition-colors">Pricing</Link>
+              <Link href="#" className="hover:text-white transition-colors">Blog</Link>
+              <Link href="#" className="hover:text-white transition-colors">Support</Link>
+            </div>
+            <p className="text-sm text-white/20">
+              &copy; 2026 Node. All rights reserved.
+            </p>
           </div>
-          <div className="flex items-center gap-8 text-sm text-white/40 font-medium">
-            <Link href="#" className="hover:text-white transition-colors">Documentation</Link>
-            <Link href="#" className="hover:text-white transition-colors">Pricing</Link>
-            <Link href="#" className="hover:text-white transition-colors">Blog</Link>
-            <Link href="#" className="hover:text-white transition-colors">Support</Link>
-          </div>
-          <p className="text-sm text-white/20">
-            &copy; 2026 Node. All rights reserved.
-          </p>
-        </div>
-      </footer>
+        </footer>
+
+        <NodeTextReveal />
     </div>
   );
 }
