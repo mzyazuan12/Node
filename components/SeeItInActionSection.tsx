@@ -1,12 +1,12 @@
 "use client";
 
 /**
- * CLEAN VERSION - REWRITTEN TO FIX RUNTIME ERRORS
- * This component handles the "See it in action" scroll-driven animation.
+ * Scroll-hijacking "See it in action" section
+ * Locks vertical scroll when in view and uses wheel to animate progress
  */
 
-import { useRef, useState, useEffect } from "react";
-import { motion, useScroll, useTransform, useMotionValueEvent, MotionValue } from "framer-motion";
+import { useRef, useState, useEffect, useCallback } from "react";
+import { motion, useMotionValue, useTransform, animate, MotionValue } from "framer-motion";
 import {
   ArrowUp,
   ArrowDown,
@@ -52,68 +52,147 @@ const MOCK_LOGS: LogEntry[] = [
 
 export function SeeItInActionSection() {
   const containerRef = useRef<HTMLDivElement>(null);
+  const [isLocked, setIsLocked] = useState(false);
+  const [isComplete, setIsComplete] = useState(false);
   const [logIndex, setLogIndex] = useState(0);
   const [showDashboard, setShowDashboard] = useState(false);
   const [showNodeText, setShowNodeText] = useState(false);
 
-  const { scrollYProgress } = useScroll({
-    target: containerRef,
-    offset: ["start start", "end end"],
-  });
+  const progress = useMotionValue(0);
 
-  // Scroll ranges (0 to 1)
-  // 0.0 - 0.1: Title zoom
-  // 0.1 - 0.2: Fade orange + screen zoom
-  // 0.2 - 0.35: Reddit post appear
-  // 0.35 - 0.45: Pipeline line animate
-  // 0.45 - 0.75: Build logs scrolling (Stops here for a while)
-  // 0.75 - 0.85: Transition to white + Dashboard
-  // 0.85 - 1.0: Node text reveal from behind
+  const titleOpacity = useTransform(progress, [0, 0.05, 0.1], [1, 1, 0]);
+  const titleScale = useTransform(progress, [0, 0.15], [1, 5]);
 
-  const titleOpacity = useTransform(scrollYProgress, [0, 0.05, 0.1], [1, 1, 0]);
-  const titleScale = useTransform(scrollYProgress, [0, 0.15], [1, 5]);
+  const screenOpacity = useTransform(progress, [0.08, 0.15], [0, 1]);
+  const screenScale = useTransform(progress, [0.08, 0.2], [0.5, 1]);
 
-  const screenOpacity = useTransform(scrollYProgress, [0.08, 0.15], [0, 1]);
-  const screenScale = useTransform(scrollYProgress, [0.08, 0.2], [0.5, 1]);
-
-  const orangeGradientProgress = useTransform(scrollYProgress, [0.1, 0.3], [0, 100]);
+  const orangeGradientProgress = useTransform(progress, [0.1, 0.3], [0, 100]);
   
-  const redditOpacity = useTransform(scrollYProgress, [0.2, 0.28], [0, 1]);
-  const redditY = useTransform(scrollYProgress, [0.2, 0.28], [100, 0]);
+  const redditOpacity = useTransform(progress, [0.2, 0.28], [0, 1]);
+  const redditY = useTransform(progress, [0.2, 0.28], [100, 0]);
 
-  const pipelineOpacity = useTransform(scrollYProgress, [0.3, 0.35], [0, 1]);
-  const pipelineProgress = useTransform(scrollYProgress, [0.35, 0.5], [0, 100]);
+  const pipelineOpacity = useTransform(progress, [0.3, 0.35], [0, 1]);
+  const pipelineProgress = useTransform(progress, [0.35, 0.5], [0, 100]);
 
-  const logsOpacity = useTransform(scrollYProgress, [0.4, 0.45], [0, 1]);
+  const logsOpacity = useTransform(progress, [0.4, 0.45], [0, 1]);
   
-  const bgWhiteProgress = useTransform(scrollYProgress, [0.75, 0.85], [0, 1]);
-  const dashboardOpacity = useTransform(scrollYProgress, [0.78, 0.88], [0, 1]);
-  const dashboardScale = useTransform(scrollYProgress, [0.78, 0.9], [0.8, 1]);
+  const bgWhiteProgress = useTransform(progress, [0.75, 0.85], [0, 1]);
+  const dashboardOpacity = useTransform(progress, [0.78, 0.88], [0, 1]);
+  const dashboardScale = useTransform(progress, [0.78, 0.9], [0.8, 1]);
 
-  const nodeTextY = useTransform(scrollYProgress, [0.9, 0.98], [400, 0]);
-  const nodeTextOpacity = useTransform(scrollYProgress, [0.9, 0.95], [0, 1]);
-  const websiteLiftY = useTransform(scrollYProgress, [0.95, 1], [0, -200]);
+  const nodeTextY = useTransform(progress, [0.9, 0.98], [400, 0]);
+  const nodeTextOpacity = useTransform(progress, [0.9, 0.95], [0, 1]);
 
-  useMotionValueEvent(scrollYProgress, "change", (latest) => {
-    // Control log scrolling
-    if (latest > 0.45 && latest < 0.75) {
-      const logProgress = (latest - 0.45) / 0.3; // 0.3 is the duration
-      const newIndex = Math.min(Math.floor(logProgress * MOCK_LOGS.length * 1.2), MOCK_LOGS.length);
-      setLogIndex(newIndex);
-    } else if (latest >= 0.75) {
-      setLogIndex(MOCK_LOGS.length);
-    } else {
-      setLogIndex(0);
+  useEffect(() => {
+    const unsubscribe = progress.on("change", (latest) => {
+      if (latest > 0.45 && latest < 0.75) {
+        const logProgress = (latest - 0.45) / 0.3;
+        const newIndex = Math.min(Math.floor(logProgress * MOCK_LOGS.length * 1.2), MOCK_LOGS.length);
+        setLogIndex(newIndex);
+      } else if (latest >= 0.75) {
+        setLogIndex(MOCK_LOGS.length);
+      } else {
+        setLogIndex(0);
+      }
+
+      setShowDashboard(latest > 0.78);
+      setShowNodeText(latest > 0.88);
+      setIsComplete(latest >= 1);
+    });
+
+    return unsubscribe;
+  }, [progress]);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (entry.isIntersecting && entry.intersectionRatio > 0.5) {
+          if (!isComplete) {
+            setIsLocked(true);
+          }
+        } else if (!entry.isIntersecting) {
+          if (progress.get() === 0) {
+            setIsLocked(false);
+          }
+        }
+      },
+      { threshold: [0, 0.5, 1] }
+    );
+
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [isComplete, progress]);
+
+  const handleWheel = useCallback((e: WheelEvent) => {
+    if (!isLocked) return;
+
+    e.preventDefault();
+
+    const delta = e.deltaY;
+    const sensitivity = 0.0008;
+    const newProgress = Math.max(0, Math.min(1, progress.get() + delta * sensitivity));
+
+    if (newProgress <= 0 && delta < 0) {
+      setIsLocked(false);
+      progress.set(0);
+      return;
     }
 
-    setShowDashboard(latest > 0.78);
-    setShowNodeText(latest > 0.88);
-  });
+    if (newProgress >= 1 && delta > 0) {
+      setIsLocked(false);
+      setIsComplete(true);
+      progress.set(1);
+      return;
+    }
+
+    progress.set(newProgress);
+  }, [isLocked, progress]);
+
+  useEffect(() => {
+    if (isLocked) {
+      document.body.style.overflow = "hidden";
+      window.addEventListener("wheel", handleWheel, { passive: false });
+    } else {
+      document.body.style.overflow = "";
+    }
+
+    return () => {
+      document.body.style.overflow = "";
+      window.removeEventListener("wheel", handleWheel);
+    };
+  }, [isLocked, handleWheel]);
+
+  useEffect(() => {
+    const handleScroll = () => {
+      const container = containerRef.current;
+      if (!container || isLocked) return;
+
+      const rect = container.getBoundingClientRect();
+      
+      if (isComplete && rect.top >= 0) {
+        setIsComplete(false);
+        progress.set(1);
+        setIsLocked(true);
+      }
+      
+      if (!isComplete && rect.top <= window.innerHeight * 0.5 && rect.bottom > 0) {
+        if (progress.get() === 0) {
+          setIsLocked(true);
+        }
+      }
+    };
+
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, [isComplete, isLocked, progress]);
 
   return (
-    <section ref={containerRef} className="relative h-[600vh] z-30 bg-black">
-      <div className="sticky top-0 h-screen w-full overflow-hidden flex items-center justify-center">
-        {/* Background Layer */}
+    <section ref={containerRef} className="relative z-30 bg-black">
+      <div className="h-screen w-full overflow-hidden flex items-center justify-center relative">
         <motion.div 
           className="absolute inset-0 bg-black z-0"
           style={{ 
@@ -125,7 +204,6 @@ export function SeeItInActionSection() {
           style={{ opacity: bgWhiteProgress }}
         />
 
-        {/* Title Layer - Perfectly Centered */}
         <motion.div
           className="absolute inset-0 flex items-center justify-center z-50 pointer-events-none"
           style={{ opacity: titleOpacity, scale: titleScale }}
@@ -135,17 +213,14 @@ export function SeeItInActionSection() {
           </h2>
         </motion.div>
 
-        {/* Action Content Layer */}
         <motion.div
           className="relative w-full max-w-5xl px-4 z-20"
           style={{ 
             opacity: screenOpacity, 
-            scale: screenScale,
-            y: websiteLiftY
+            scale: screenScale
           }}
         >
           <div className="relative rounded-2xl border-4 border-white/10 bg-black overflow-hidden shadow-[0_0_50px_rgba(0,0,0,0.5)]">
-            {/* Orange Fade Overlay */}
             <motion.div
               className="absolute inset-0 pointer-events-none z-10"
               style={{
@@ -161,7 +236,6 @@ export function SeeItInActionSection() {
               }}
             />
 
-            {/* Browser Header */}
             <div className="p-3 border-b border-white/10 flex items-center gap-3 bg-[#0a0a0a]">
               <div className="flex gap-1.5">
                 <div className="w-3 h-3 rounded-full bg-[#ff5f57]" />
@@ -175,9 +249,7 @@ export function SeeItInActionSection() {
               </div>
             </div>
 
-            {/* Browser Content */}
             <div className="h-[70vh] bg-black p-4 md:p-8 relative overflow-hidden">
-              {/* Reddit Section */}
               <motion.div 
                 style={{ opacity: redditOpacity, y: redditY }} 
                 className="max-w-2xl mx-auto relative z-10"
@@ -185,7 +257,6 @@ export function SeeItInActionSection() {
                 <RedditPost />
               </motion.div>
 
-              {/* Pipeline Connector */}
               <motion.div
                 style={{ opacity: pipelineOpacity }}
                 className="absolute left-1/2 top-[240px] md:top-[280px] -translate-x-1/2 z-20"
@@ -193,7 +264,6 @@ export function SeeItInActionSection() {
                 <PipelineConnector progress={pipelineProgress} />
               </motion.div>
 
-              {/* Terminal Section */}
               <motion.div
                 style={{ opacity: logsOpacity }}
                 className="absolute left-1/2 top-[380px] md:top-[420px] -translate-x-1/2 w-full max-w-xl px-4 z-20"
@@ -201,7 +271,6 @@ export function SeeItInActionSection() {
                 <BuildLogsTerminal logs={MOCK_LOGS.slice(0, logIndex)} totalLogs={MOCK_LOGS.length} />
               </motion.div>
 
-              {/* Dashboard Reveal */}
               {showDashboard && (
                 <motion.div
                   style={{ opacity: dashboardOpacity, scale: dashboardScale }}
@@ -214,7 +283,6 @@ export function SeeItInActionSection() {
           </div>
         </motion.div>
 
-        {/* Node Text Reveal - FROM BEHIND */}
         {showNodeText && (
           <motion.div
             className="absolute bottom-0 left-0 right-0 z-10 pointer-events-none"
