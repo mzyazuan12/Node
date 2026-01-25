@@ -181,7 +181,7 @@ export default function LandingPage() {
         </section>
       </main>
 
-      <footer className="border-t border-white/5 py-20 px-6 bg-black">
+      <footer className="border-t border-white/5 py-20 px-6 bg-black relative z-20 sticky bottom-0">
         <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-10">
           <div className="flex items-center gap-2">
             <Image 
@@ -202,6 +202,17 @@ export default function LandingPage() {
           </p>
         </div>
       </footer>
+
+      <div className="relative z-10 bg-black py-20 -mt-[1px]">
+        <h2
+          className="text-[25vw] font-black text-center leading-none tracking-tighter"
+          style={{ fontFamily: "'JetBrains Mono', 'SF Mono', 'Fira Code', monospace" }}
+        >
+          <span className="text-orange-500">
+            Node
+          </span>
+        </h2>
+      </div>
     </div>
   );
 }
