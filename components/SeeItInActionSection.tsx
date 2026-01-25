@@ -2,7 +2,7 @@
 
 import { useRef, useState, useEffect, useCallback } from "react";
 import Image from "next/image";
-import { motion, useMotionValue, useTransform, MotionValue } from "framer-motion";
+import { motion, useMotionValue, useTransform, MotionValue, useScroll } from "framer-motion";
 import {
   ArrowUp,
   ArrowDown,
@@ -307,19 +307,27 @@ export function SeeItInActionSection() {
 }
 
 export function NodeTextReveal() {
+  const ref = useRef(null);
+  const { scrollYProgress } = useScroll({
+    target: ref,
+    offset: ["start end", "end end"]
+  });
+
+  const scale = useTransform(scrollYProgress, [0, 1], [0.8, 1]);
+  const y = useTransform(scrollYProgress, [0, 1], [100, 0]);
+  const opacity = useTransform(scrollYProgress, [0, 0.5, 1], [0, 0.5, 1]);
+
   return (
-    <div className="relative z-20 bg-black overflow-hidden -mt-1">
-      <div className="sticky top-0 z-30">
-        <div className="flex justify-center py-8">
-          <Image 
-            src="/file.svg" 
-            alt="Node" 
-            width={800} 
-            height={266}
-            className="w-[60vw] h-auto object-contain"
-          />
-        </div>
-      </div>
+    <div ref={ref} className="flex justify-center py-20 px-6">
+      <motion.div style={{ scale, y, opacity }}>
+        <Image 
+          src="/file.svg" 
+          alt="Node" 
+          width={1000} 
+          height={333}
+          className="w-[80vw] h-auto object-contain"
+        />
+      </motion.div>
     </div>
   );
 }
