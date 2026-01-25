@@ -305,3 +305,43 @@ export function calculateDuration(startedAt?: string, completedAt?: string): str
 
     return `${minutes}m ${seconds.toString().padStart(2, '0')}s`;
 }
+
+/**
+ * Update build plan summary
+ */
+export async function updateBuildPlanSummary(
+    buildId: string,
+    planSummary: string
+): Promise<void> {
+    const supabase = createAdminClient();
+
+    const { error } = await supabase
+        .from('build_jobs')
+        .update({ plan_summary: planSummary })
+        .eq('id', buildId);
+
+    if (error) {
+        // Non-critical, just log
+        console.error('[BuildJob] Failed to update plan summary:', error);
+    }
+}
+
+/**
+ * Add file changes to a build job
+ */
+export async function addBuildFileChanges(
+    buildId: string,
+    fileChanges: { path: string; action: string; description: string }[]
+): Promise<void> {
+    const supabase = createAdminClient();
+
+    const { error } = await supabase
+        .from('build_jobs')
+        .update({ file_changes: fileChanges })
+        .eq('id', buildId);
+
+    if (error) {
+        // Non-critical, just log
+        console.error('[BuildJob] Failed to update file changes:', error);
+    }
+}

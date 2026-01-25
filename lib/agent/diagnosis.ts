@@ -330,17 +330,94 @@ function parseBuildErrors(output: string): DiagnosedError[] {
     // Pattern: SyntaxError: Unexpected token
     const syntaxErrorPattern = /SyntaxError:\s*(.+)/;
 
-    // Pattern: Build error occurred
-    const buildErrorPattern = /Build error occurred/;
-
-    // Pattern: > Build error
-    const nextBuildErrorPattern = />\s*Build error/;
-
     // Pattern: error - ./src/file.ts:10:5
     const nextErrorPattern = /^(?:error|Error)\s+-?\s*\.?\/(.+?):(\d+):(\d+)/;
 
+    // Next.js specific error patterns
+    const nextSpecificPatterns = [
+        {
+            pattern: /<Html>\s*should not be imported outside of pages\/_document/i,
+            category: 'next_error' as ErrorCategory,
+            message: 'Html component should not be used in App Router',
+            suggestion: 'In App Router, use the html tag directly in layout.tsx without importing Html from next/document',
+        },
+        {
+            pattern: /<Head>\s*should not be imported outside of pages\/_document/i,
+            category: 'next_error' as ErrorCategory,
+            message: 'Head component from next/document should not be used in App Router',
+            suggestion: 'In App Router, use the Metadata API or next/head in page components',
+        },
+        {
+            pattern: /You're importing a component that needs (?:useState|useEffect|useContext)/i,
+            category: 'next_error' as ErrorCategory,
+            message: 'Client component imported in server component',
+            suggestion: 'Add "use client" directive at the top of the component file',
+        },
+        {
+            pattern: /Hydration failed because/i,
+            category: 'next_error' as ErrorCategory,
+            message: 'Hydration mismatch between server and client',
+            suggestion: 'Ensure server and client render the same content, use suppressHydrationWarning for dynamic content',
+        },
+        {
+            pattern: /Cannot read properties of undefined/i,
+            category: 'runtime_error' as ErrorCategory,
+            message: 'Accessing property of undefined value',
+            suggestion: 'Add null checks or optional chaining before accessing the property',
+        },
+        {
+            pattern: /is not a function/i,
+            category: 'runtime_error' as ErrorCategory,
+            message: 'Attempted to call a non-function value',
+            suggestion: 'Check that the imported value is actually a function',
+        },
+        {
+            pattern: /Export encountered an error/i,
+            category: 'build_error' as ErrorCategory,
+            message: 'Next.js export/build failed',
+            suggestion: 'Check for errors in page components that prevent static generation',
+        },
+        {
+            pattern: /exited with code[:\s]+1/i,
+            category: 'build_error' as ErrorCategory,
+            message: 'Build process exited with error',
+            suggestion: 'Check the error messages above for the root cause',
+        },
+        {
+            pattern: /Module not found/i,
+            category: 'import_error' as ErrorCategory,
+            message: 'Module not found',
+            suggestion: 'Check the import path or install the missing package',
+        },
+        {
+            pattern: /Cannot find module/i,
+            category: 'import_error' as ErrorCategory,
+            message: 'Cannot find module',
+            suggestion: 'Verify the import path is correct',
+        },
+    ];
+
     for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
+
+        // Check Next.js specific patterns first
+        for (const { pattern, category, message, suggestion } of nextSpecificPatterns) {
+            if (pattern.test(line)) {
+                // Avoid duplicates
+                if (!errors.some(e => e.message === message)) {
+                    errors.push({
+                        id: generateErrorId(),
+                        category,
+                        severity: 'critical',
+                        message,
+                        rawMessage: line,
+                        suggestion,
+                        fixAttempts: 0,
+                    });
+                }
+                break;
+            }
+        }
 
         // Module not found
         const moduleMatch = line.match(moduleErrorPattern) || line.match(resolveErrorPattern);
@@ -372,7 +449,7 @@ function parseBuildErrors(output: string): DiagnosedError[] {
             continue;
         }
 
-        // Next.js style error
+        // Next.js style error with file location
         const nextMatch = line.match(nextErrorPattern);
         if (nextMatch) {
             errors.push({

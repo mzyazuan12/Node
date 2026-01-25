@@ -11,6 +11,7 @@ export interface ProjectConfig {
     installCommand: string;
     hasNextJs: boolean;
     hasTailwind: boolean;
+    nextRouterType: 'app' | 'pages' | 'none';  // App Router vs Pages Router
     availableScripts: {
         lint?: string;
         typecheck?: string;
@@ -140,6 +141,53 @@ async function detectSrcDir(workspaceDir: string): Promise<string> {
 }
 
 /**
+ * Detect Next.js router type (App Router vs Pages Router)
+ */
+async function detectNextRouterType(workspaceDir: string): Promise<'app' | 'pages' | 'none'> {
+    // Check for App Router (app/ directory with layout.tsx or page.tsx)
+    const appRouterIndicators = [
+        'app/layout.tsx',
+        'app/layout.js',
+        'app/page.tsx',
+        'app/page.js',
+        'src/app/layout.tsx',
+        'src/app/layout.js',
+        'src/app/page.tsx',
+        'src/app/page.js',
+    ];
+
+    for (const indicator of appRouterIndicators) {
+        try {
+            await fs.access(path.join(workspaceDir, indicator));
+            return 'app';
+        } catch {
+            // File doesn't exist
+        }
+    }
+
+    // Check for Pages Router (pages/ directory with _app.tsx or index.tsx)
+    const pagesRouterIndicators = [
+        'pages/_app.tsx',
+        'pages/_app.js',
+        'pages/index.tsx',
+        'pages/index.js',
+        'src/pages/_app.tsx',
+        'src/pages/_app.js',
+    ];
+
+    for (const indicator of pagesRouterIndicators) {
+        try {
+            await fs.access(path.join(workspaceDir, indicator));
+            return 'pages';
+        } catch {
+            // File doesn't exist
+        }
+    }
+
+    return 'none';
+}
+
+/**
  * Get install command for package manager
  */
 function getInstallCommand(pm: ProjectConfig['packageManager']): string {
@@ -158,12 +206,15 @@ export async function introspectProject(workspaceDir: string): Promise<ProjectCo
     const packageManager = await detectPackageManager(workspaceDir);
     const packageJson = await readPackageJson(workspaceDir);
     const srcDir = await detectSrcDir(workspaceDir);
+    const isNextJs = hasNextJs(packageJson);
+    const nextRouterType = isNextJs ? await detectNextRouterType(workspaceDir) : 'none';
 
     return {
         packageManager,
         installCommand: getInstallCommand(packageManager),
-        hasNextJs: hasNextJs(packageJson),
+        hasNextJs: isNextJs,
         hasTailwind: hasTailwind(packageJson),
+        nextRouterType,
         availableScripts: detectScripts(packageJson),
         srcDir,
     };

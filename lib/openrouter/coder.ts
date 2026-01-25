@@ -31,7 +31,37 @@ COMMON PATTERNS TO FOLLOW:
 - Use optional chaining (?.) for potentially undefined access
 - Use nullish coalescing (??) for default values
 - Add explicit return types for public functions
-- Destructure with default values where applicable`;
+- Destructure with default values where applicable
+
+NEXT.JS APP ROUTER RULES (CRITICAL):
+- NEVER import Html, Head, Main, or NextScript from 'next/document' - these are for Pages Router only
+- In App Router, the html and body tags go directly in app/layout.tsx
+- Use the Metadata API (export const metadata = {...}) for head tags, NOT next/head
+- Client components MUST have "use client" at the very top of the file
+- Server components are the default - don't add "use server" unless needed
+- Use next/navigation instead of next/router (useRouter, usePathname, useSearchParams)
+- For client-side state/effects, the component must be a client component
+- Layout.tsx wraps children, don't re-render the html/body tags in pages
+
+NEXT.JS APP ROUTER LAYOUT PATTERN:
+\`\`\`tsx
+// app/layout.tsx - CORRECT pattern
+import './globals.css'
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en" suppressHydrationWarning>
+      <body>{children}</body>
+    </html>
+  )
+}
+\`\`\`
+
+NEVER DO THIS:
+\`\`\`tsx
+// WRONG - Html is for Pages Router _document.tsx only
+import { Html, Head } from 'next/document'
+\`\`\``;
 
 /**
  * Maximum characters per file to prevent token overflow
@@ -264,7 +294,34 @@ function buildFixSystemPrompt(diagnosis: DiagnosisResult): string {
 - Use === instead of == for comparison
 - Use const for variables that are never reassigned
 - Remove console statements or use a logger
-- Add missing dependencies to useEffect arrays`;
+- Add missing dependencies to useEffect arrays
+- Replace 'any' with 'unknown' or a specific type`;
+    }
+
+    if (errorCategories.includes('next_error') || errorCategories.includes('build_error')) {
+        categoryGuidance += `
+## NEXT.JS APP ROUTER FIXES (CRITICAL):
+- NEVER import Html, Head, Main, NextScript from 'next/document' - that's Pages Router only!
+- In App Router, write html/body tags directly in app/layout.tsx
+- Use Metadata API for head content: export const metadata = { title: '...', description: '...' }
+- Client components MUST start with "use client" directive
+- Use next/navigation (useRouter, usePathname) NOT next/router
+- Add suppressHydrationWarning to html tag if doing client-side theme switching
+
+CORRECT app/layout.tsx pattern:
+\`\`\`tsx
+import './globals.css'
+
+export const metadata = { title: 'My App' }
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en" suppressHydrationWarning>
+      <body>{children}</body>
+    </html>
+  )
+}
+\`\`\``;
     }
 
     return `You are an expert debugging AI that fixes code errors.

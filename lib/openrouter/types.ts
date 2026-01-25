@@ -99,11 +99,13 @@ export interface RepoContext {
     tree: string;
     packageManager: 'npm' | 'yarn' | 'pnpm' | 'bun';
     hasNextJs: boolean;
+    nextRouterType?: 'app' | 'pages' | 'none';  // App Router vs Pages Router
     availableScripts: string[];
     relevantFiles: {
         path: string;
         content: string;
     }[];
+    eslintConfig?: string;
 }
 
 /**

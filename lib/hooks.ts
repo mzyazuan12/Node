@@ -20,10 +20,15 @@ function useFetch<T>(url: string, options?: RequestInit) {
     const [data, setData] = useState<T | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
+    const [isRefreshing, setIsRefreshing] = useState(false);
 
-    const fetchData = useCallback(async () => {
+    const fetchData = useCallback(async (silent = false) => {
         try {
-            setLoading(true);
+            if (!silent) {
+                setLoading(true);
+            } else {
+                setIsRefreshing(true);
+            }
             setError(null);
             const response = await fetch(url, options);
             const result = await response.json();
@@ -37,6 +42,7 @@ function useFetch<T>(url: string, options?: RequestInit) {
             setError(err instanceof Error ? err.message : 'An error occurred');
         } finally {
             setLoading(false);
+            setIsRefreshing(false);
         }
     }, [url, options]);
 
@@ -44,7 +50,10 @@ function useFetch<T>(url: string, options?: RequestInit) {
         fetchData();
     }, [fetchData]);
 
-    return { data, loading, error, refetch: fetchData };
+    // Silent refetch that doesn't show loading state
+    const silentRefetch = useCallback(() => fetchData(true), [fetchData]);
+
+    return { data, loading, error, refetch: fetchData, silentRefetch, isRefreshing };
 }
 
 // ---------- Projects ----------

@@ -29,6 +29,14 @@ CRITICAL CONSTRAINTS:
 4. Focus on: UI fixes, validation bugs, frontend features, basic API fixes
 5. ALWAYS output valid JSON matching the required schema
 
+NEXT.JS APP ROUTER RULES (if applicable):
+- App Router uses app/ directory with page.tsx, layout.tsx, etc.
+- NEVER plan to use Html, Head, Main from 'next/document' - that's Pages Router only
+- For layouts, use direct html/body tags in layout.tsx
+- Client components need "use client" directive
+- Use Metadata API for SEO, not next/head
+- Use next/navigation for routing (useRouter, usePathname)
+
 For the given issue, analyze:
 - What files need to be modified
 - What tests should be added
@@ -113,8 +121,16 @@ ${cluster.primaryRequirement ? `**Primary Requirement (Top Voted):**
 ## Repository Context
 
 **Package Manager:** ${repo.packageManager}
-**Framework:** ${repo.hasNextJs ? 'Next.js' : 'Unknown'}
+**Framework:** ${repo.hasNextJs ? `Next.js (${repo.nextRouterType === 'app' ? 'App Router' : repo.nextRouterType === 'pages' ? 'Pages Router' : 'Unknown'})` : 'Unknown'}
 **Available Scripts:** ${repo.availableScripts.join(', ') || 'none detected'}
+${repo.nextRouterType === 'app' ? `
+**IMPORTANT - App Router Rules:**
+- Use app/ directory structure with page.tsx, layout.tsx
+- NO Html, Head, Main from 'next/document' - use direct html/body in layout.tsx
+- Use Metadata API for SEO (export const metadata = {...})
+- Client components need "use client" directive at top
+- Use next/navigation (useRouter, usePathname, useSearchParams)
+` : ''}
 
 **Directory Structure:**
 \`\`\`

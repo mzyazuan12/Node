@@ -556,7 +556,7 @@ export class SandboxRunner {
     /**
      * Get repo context for planning
      */
-    async getRepoContext(): Promise<RepoContext & { eslintConfig?: string }> {
+    async getRepoContext(): Promise<RepoContext> {
         if (!this.config) {
             throw new Error('Project not introspected');
         }
@@ -567,6 +567,7 @@ export class SandboxRunner {
             tree,
             packageManager: this.config.packageManager,
             hasNextJs: this.config.hasNextJs,
+            nextRouterType: this.config.nextRouterType,
             availableScripts: Object.values(this.config.availableScripts).filter(Boolean) as string[],
             relevantFiles: [], // Will be populated by caller
             eslintConfig: this.eslintConfig || undefined,
