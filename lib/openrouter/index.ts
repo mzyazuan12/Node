@@ -4,5 +4,5 @@
 
 export { OpenRouterClient, getOpenRouterClient } from './client';
 export { generatePlan, BLOCKED_PATHS } from './planner';
-export { generateCode, generateFix } from './coder';
+export { generateCode, generateFix, generateIterativeFix, validateGeneratedCode } from './coder';
 export * from './types';

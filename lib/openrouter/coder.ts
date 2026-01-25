@@ -1,10 +1,11 @@
 // ============================================
-// Coder Agent
-// Stage B: Generate code changes from plan
+// Enhanced Coder Agent
+// Stage B: Generate code changes with intelligent debugging
 // ============================================
 
 import { getOpenRouterClient } from './client';
 import { CoderOutput, PlannerOutput, OpenRouterMessage } from './types';
+import { diagnoseErrors, formatDiagnosisForLLM, generateFixFromDiagnosis, DiagnosisResult } from '../agent';
 
 const SYSTEM_PROMPT = `You are an expert software engineer implementing code changes.
 
@@ -21,40 +22,70 @@ CRITICAL RULES:
 For TypeScript/JavaScript:
 - Use proper TypeScript types
 - Follow existing import patterns
-- Maintain consistent formatting`;
+- Maintain consistent formatting
+- Handle null/undefined with optional chaining where appropriate
+- Add type guards for type narrowing when needed
+
+COMMON PATTERNS TO FOLLOW:
+- Use 'unknown' over 'any' when type is uncertain
+- Use optional chaining (?.) for potentially undefined access
+- Use nullish coalescing (??) for default values
+- Add explicit return types for public functions
+- Destructure with default values where applicable`;
 
 /**
- * Generate code changes from a plan
- * Uses high max tokens to prevent truncation of large files
+ * Maximum characters per file to prevent token overflow
  */
-export async function generateCode(
-    plan: PlannerOutput,
-    fileContents: { path: string; content: string }[]
-): Promise<CoderOutput> {
-    const client = getOpenRouterClient();
+const MAX_FILE_CHARS = 8000;
 
-    const userPrompt = buildCoderPrompt(plan, fileContents);
+/**
+ * Truncate large files intelligently to fit within token limits
+ */
+function truncateFileContent(content: string, maxChars: number = MAX_FILE_CHARS): string {
+    if (content.length <= maxChars) return content;
 
-    const messages: OpenRouterMessage[] = [
-        { role: 'system', content: SYSTEM_PROMPT },
-        { role: 'user', content: userPrompt },
-    ];
+    const lines = content.split('\n');
 
-    // Use higher max tokens to prevent truncation of large code files
-    // Most models support 16k-32k output tokens
-    const { data, usage } = await client.chatJSON<CoderOutput>(messages, {
-        temperature: 0.1,
-        maxTokens: 16384,
-    });
+    // Always include imports (first section until first blank line after imports)
+    let importEndIndex = 0;
+    for (let i = 0; i < lines.length; i++) {
+        if (lines[i].trim().startsWith('import') || lines[i].trim().startsWith('//') || lines[i].trim() === '') {
+            importEndIndex = i + 1;
+        } else if (importEndIndex > 0) {
+            break;
+        }
+    }
+    const importSection = lines.slice(0, Math.min(importEndIndex + 5, 50)).join('\n');
 
-    // Validate the output
-    if (!client.validateSchema<CoderOutput>(data, ['files', 'summary'])) {
-        throw new Error('Invalid coder output structure');
+    // Include exports (last section)
+    const exportStartIndex = lines.length - 30;
+    const exportSection = lines.slice(Math.max(exportStartIndex, 0)).join('\n');
+
+    // Calculate remaining space for middle content
+    const remainingChars = maxChars - importSection.length - exportSection.length - 200;
+
+    if (remainingChars > 500) {
+        // Include some middle content
+        const middleStart = importEndIndex + 5;
+        const middleEnd = exportStartIndex;
+        const middleLines = lines.slice(middleStart, middleEnd);
+        const middleChars = middleLines.join('\n').length;
+
+        if (middleChars <= remainingChars) {
+            return content; // Fits after all
+        }
+
+        // Truncate middle
+        const middleTruncated = middleLines.join('\n').slice(0, remainingChars);
+        return `${importSection}\n\n// ... [middle section] ...\n${middleTruncated}\n\n// ... [truncated ${content.length - maxChars} chars] ...\n\n${exportSection}`;
     }
 
-    console.log(`[Coder] Generated ${data.files.length} file edits`);
+    // Simple truncation as fallback
+    const halfMax = Math.floor(maxChars / 2) - 50;
+    const start = content.slice(0, halfMax);
+    const end = content.slice(-halfMax);
 
-    return data;
+    return `${start}\n\n// ... [TRUNCATED: ${content.length - maxChars} characters removed for brevity] ...\n\n${end}`;
 }
 
 /**
@@ -62,8 +93,25 @@ export async function generateCode(
  */
 function buildCoderPrompt(
     plan: PlannerOutput,
-    fileContents: { path: string; content: string }[]
+    fileContents: { path: string; content: string }[],
+    eslintConfig?: string
 ): string {
+    // Calculate total content size and truncate if needed
+    const processedFiles = fileContents.map(f => ({
+        path: f.path,
+        content: truncateFileContent(f.content),
+        originalSize: f.content.length,
+    }));
+
+    const truncatedFiles = processedFiles.filter(f => f.originalSize > MAX_FILE_CHARS);
+    const truncationWarning = truncatedFiles.length > 0
+        ? `\n\n⚠️ Note: ${truncatedFiles.length} file(s) were truncated for brevity. Focus on the visible portions and maintain consistency with the existing code style.`
+        : '';
+
+    const eslintSection = eslintConfig
+        ? `\n**ESLint Config (follow these rules):**\n\`\`\`json\n${eslintConfig.slice(0, 1000)}\n\`\`\``
+        : '';
+
     return `## Implementation Plan
 
 **Summary:** ${plan.summary}
@@ -74,12 +122,12 @@ ${plan.files_to_modify.map(f => `- ${f.path} (${f.action}): ${f.reason}`).join('
 ${plan.tests_to_add.length > 0 ? `**Tests to Add:**
 ${plan.tests_to_add.map(t => `- ${t.path}: ${t.description}`).join('\n')}` : ''}
 
-**Complexity:** ${plan.estimated_complexity}
+**Complexity:** ${plan.estimated_complexity}${truncationWarning}${eslintSection}
 
 ## Current File Contents
 
-${fileContents.map(f => `### ${f.path}
-\`\`\`
+${processedFiles.map(f => `### ${f.path}
+\`\`\`typescript
 ${f.content}
 \`\`\``).join('\n\n')}
 
@@ -101,42 +149,223 @@ Generate the COMPLETE updated contents for each file. Respond with JSON matching
 }
 \`\`\`
 
-REMEMBER: Provide COMPLETE file contents, not patches or diffs.`;
+CRITICAL RULES:
+1. Provide COMPLETE file contents, not patches or diffs
+2. Keep changes MINIMAL - only modify what's necessary
+3. Preserve existing imports, exports, and code structure
+4. If a file was truncated, reconstruct it fully based on visible patterns
+5. Ensure all code is syntactically valid and properly typed
+6. Use optional chaining (?.) for potentially undefined values
+7. Add proper null checks where needed`;
+}
+
+/**
+ * Generate code changes from a plan
+ * Uses high max tokens to prevent truncation of large files
+ */
+export async function generateCode(
+    plan: PlannerOutput,
+    fileContents: { path: string; content: string }[],
+    eslintConfig?: string
+): Promise<CoderOutput> {
+    const client = getOpenRouterClient();
+
+    const userPrompt = buildCoderPrompt(plan, fileContents, eslintConfig);
+
+    const messages: OpenRouterMessage[] = [
+        { role: 'system', content: SYSTEM_PROMPT },
+        { role: 'user', content: userPrompt },
+    ];
+
+    // Use higher max tokens to prevent truncation of large code files
+    const { data, usage } = await client.chatJSON<CoderOutput>(messages, {
+        temperature: 0.1,
+        maxTokens: 16384,
+    });
+
+    // Validate the output
+    if (!client.validateSchema<CoderOutput>(data, ['files', 'summary'])) {
+        throw new Error('Invalid coder output structure');
+    }
+
+    console.log(`[Coder] Generated ${data.files.length} file edits`);
+
+    return data;
+}
+
+/**
+ * Parse build/lint errors to extract specific issues
+ * Enhanced with detailed error categorization
+ */
+function parseErrorOutput(errorOutput: string, failingStep: string): {
+    parsed: string;
+    diagnosis: DiagnosisResult;
+} {
+    // Use the full diagnosis engine
+    const diagnosis = diagnoseErrors(errorOutput, failingStep);
+
+    // Format for LLM consumption
+    const parsed = formatDiagnosisForLLM(diagnosis);
+
+    return { parsed, diagnosis };
+}
+
+/**
+ * Enhanced fix system prompt with error-specific guidance
+ */
+function buildFixSystemPrompt(diagnosis: DiagnosisResult): string {
+    const errorCategories = Object.keys(diagnosis.summary.byCategory);
+
+    let categoryGuidance = '';
+
+    if (errorCategories.includes('import_error')) {
+        categoryGuidance += `
+## IMPORT ERROR FIXES:
+- Check if the imported module exists and the path is correct
+- Check if the exported name matches the import
+- For relative imports, verify the file extension and path
+- For package imports, ensure the package is installed`;
+    }
+
+    if (errorCategories.includes('typescript_error') || errorCategories.includes('null_error')) {
+        categoryGuidance += `
+## TYPE ERROR FIXES:
+- Add explicit type annotations where inference fails
+- Use type guards for type narrowing (if (x) { ... } or typeof/instanceof checks)
+- Use optional chaining (?.) for potentially undefined access
+- Use nullish coalescing (??) for default values
+- Add 'as const' for literal types where needed
+- Use 'unknown' instead of 'any' when possible`;
+    }
+
+    if (errorCategories.includes('undefined_error')) {
+        categoryGuidance += `
+## UNDEFINED/NULL FIXES:
+- Add null checks before accessing properties
+- Use optional chaining: obj?.property instead of obj.property
+- Use nullish coalescing: value ?? defaultValue
+- Add type guards: if (value !== undefined) { ... }
+- Consider adding default parameter values`;
+    }
+
+    if (errorCategories.includes('react_error')) {
+        categoryGuidance += `
+## REACT ERROR FIXES:
+- Ensure hooks are called at the top level of components
+- Add all dependencies to useEffect/useMemo/useCallback dependency arrays
+- Add key props to elements in lists
+- Use proper JSX syntax and escape special characters`;
+    }
+
+    if (errorCategories.includes('eslint_error') || errorCategories.includes('eslint_warning')) {
+        categoryGuidance += `
+## ESLINT FIXES:
+- Remove unused variables or prefix with _ to indicate intentional
+- Use === instead of == for comparison
+- Use const for variables that are never reassigned
+- Remove console statements or use a logger
+- Add missing dependencies to useEffect arrays`;
+    }
+
+    return `You are an expert debugging AI that fixes code errors.
+
+Your task is to analyze errors and generate COMPLETE fixed file contents.
+
+CRITICAL RULES:
+1. Output COMPLETE file contents, not patches or diffs
+2. Fix ALL errors in each file at once
+3. Make MINIMAL changes - preserve existing functionality
+4. Maintain code style and conventions
+5. Ensure all imports are correct and complete
+6. ALWAYS output valid JSON
+
+${categoryGuidance}
+
+GENERAL STRATEGIES:
+1. For type mismatches: Add explicit types or type assertions
+2. For missing properties: Add the property or make it optional
+3. For null/undefined: Add optional chaining or null checks
+4. For import errors: Fix the import path or add missing exports
+5. For unused variables: Remove or prefix with _`;
 }
 
 /**
  * Generate a fix based on verification failure
+ * Enhanced with intelligent error diagnosis
  */
 export async function generateFix(
     plan: PlannerOutput,
     currentFiles: { path: string; content: string }[],
     failingCommand: string,
-    errorOutput: string
+    errorOutput: string,
+    eslintConfig?: string
 ): Promise<CoderOutput> {
     const client = getOpenRouterClient();
 
-    const prompt = `## Fix Required
+    // Diagnose errors using the new engine
+    const { parsed, diagnosis } = parseErrorOutput(errorOutput, failingCommand);
 
-The previous changes caused a verification failure.
+    // Log diagnosis
+    console.log(`[Coder] Diagnosed ${diagnosis.errors.length} errors:`);
+    Object.entries(diagnosis.summary.byCategory).forEach(([cat, count]) => {
+        console.log(`  - ${cat}: ${count}`);
+    });
 
-**Failing Command:** ${failingCommand}
+    // If we have a root cause, log it
+    if (diagnosis.summary.rootCause) {
+        console.log(`[Coder] Root cause: ${diagnosis.summary.rootCause.code || diagnosis.summary.rootCause.category} at ${diagnosis.summary.rootCause.file}:${diagnosis.summary.rootCause.line}`);
+    }
 
-**Error Output (last 200 lines):**
-\`\`\`
-${errorOutput.split('\n').slice(-200).join('\n')}
-\`\`\`
+    // Build enhanced system prompt based on error types
+    const systemPrompt = buildFixSystemPrompt(diagnosis);
 
-**Original Plan:** ${plan.summary}
+    // Truncate file contents to prevent overflow
+    const processedFiles = currentFiles.map(f => ({
+        path: f.path,
+        content: truncateFileContent(f.content),
+        hasErrors: diagnosis.affectedFiles.includes(f.path),
+    }));
 
-**Current Files:**
-${currentFiles.map(f => `### ${f.path}
-\`\`\`
+    // Prioritize error files
+    const sortedFiles = processedFiles.sort((a, b) => {
+        if (a.hasErrors && !b.hasErrors) return -1;
+        if (!a.hasErrors && b.hasErrors) return 1;
+        return 0;
+    });
+
+    const eslintSection = eslintConfig
+        ? `\n**ESLint Config:**\n\`\`\`json\n${eslintConfig.slice(0, 500)}\n\`\`\``
+        : '';
+
+    const prompt = `## Fix Required - ${failingCommand.toUpperCase()} FAILED
+
+The code changes caused a ${failingCommand} failure. You must fix ALL errors.
+
+**Failing Step:** ${failingCommand}
+
+${parsed}
+${eslintSection}
+
+**Original Goal:** ${plan.summary}
+
+**Current Files (with your changes):**
+${sortedFiles.map(f => `### ${f.path}${f.hasErrors ? ' (HAS ERRORS)' : ''}
+\`\`\`typescript
 ${f.content}
 \`\`\``).join('\n\n')}
 
+## How to Fix
+
+1. Start with the ROOT CAUSE error (usually import or type definition issues)
+2. Fix cascading errors that result from the root cause
+3. For each error:
+   - Identify the exact issue from the error message
+   - Apply the minimal fix needed
+   - Ensure the fix doesn't break other code
+
 ## Required Output
 
-Fix the issue with MINIMAL changes. Respond with JSON:
+Respond with JSON containing the fixed files:
 
 \`\`\`json
 {
@@ -144,16 +373,24 @@ Fix the issue with MINIMAL changes. Respond with JSON:
     {
       "path": "relative/path/to/file.ts",
       "content": "complete fixed file content",
-      "description": "What was fixed"
+      "description": "What was fixed and why"
     }
   ],
-  "summary": "What was fixed to resolve the error",
-  "notes": ["Any important notes"]
+  "summary": "Specific description of what was fixed",
+  "notes": ["Any important notes about the fix"]
 }
-\`\`\``;
+\`\`\`
+
+CRITICAL:
+- Output COMPLETE file contents, not diffs
+- Only include files that need changes
+- Fix ALL errors in each file
+- Ensure all imports are correct
+- Ensure all types are valid
+- Use optional chaining (?.) for potentially undefined values`;
 
     const messages: OpenRouterMessage[] = [
-        { role: 'system', content: SYSTEM_PROMPT },
+        { role: 'system', content: systemPrompt },
         { role: 'user', content: prompt },
     ];
 
@@ -169,4 +406,110 @@ Fix the issue with MINIMAL changes. Respond with JSON:
     console.log(`[Coder] Generated fix with ${data.files.length} file changes`);
 
     return data;
+}
+
+/**
+ * Generate an iterative fix using the full agent
+ * For complex cases that need multiple attempts
+ */
+export async function generateIterativeFix(
+    plan: PlannerOutput,
+    currentFiles: { path: string; content: string }[],
+    failingCommand: string,
+    errorOutput: string,
+    eslintConfig?: string,
+    maxAttempts: number = 3
+): Promise<CoderOutput> {
+    let lastOutput: CoderOutput | null = null;
+    let lastError = errorOutput;
+    let files = currentFiles;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        console.log(`[Coder] Fix attempt ${attempt}/${maxAttempts}`);
+
+        try {
+            const fix = await generateFix(plan, files, failingCommand, lastError, eslintConfig);
+            lastOutput = fix;
+
+            // Merge fixes into files for next iteration
+            for (const fixedFile of fix.files) {
+                const existingIndex = files.findIndex(f => f.path === fixedFile.path);
+                if (existingIndex >= 0) {
+                    files = [...files];
+                    files[existingIndex] = { path: fixedFile.path, content: fixedFile.content };
+                }
+            }
+
+            // If we got a fix, return it (verification happens in build-pipeline)
+            return fix;
+        } catch (error) {
+            console.log(`[Coder] Attempt ${attempt} failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
+
+            if (attempt === maxAttempts) {
+                throw error;
+            }
+        }
+    }
+
+    throw new Error('All fix attempts failed');
+}
+
+/**
+ * Validate generated code for common issues
+ */
+export function validateGeneratedCode(files: { path: string; content: string }[]): {
+    valid: boolean;
+    issues: string[];
+} {
+    const issues: string[] = [];
+
+    for (const file of files) {
+        // Check for empty content
+        if (!file.content || file.content.trim().length === 0) {
+            issues.push(`${file.path}: Empty file content`);
+            continue;
+        }
+
+        // Check for obviously broken syntax
+        const content = file.content;
+
+        // Unbalanced braces
+        const openBraces = (content.match(/{/g) || []).length;
+        const closeBraces = (content.match(/}/g) || []).length;
+        if (openBraces !== closeBraces) {
+            issues.push(`${file.path}: Unbalanced braces (${openBraces} open, ${closeBraces} close)`);
+        }
+
+        // Unbalanced parentheses
+        const openParens = (content.match(/\(/g) || []).length;
+        const closeParens = (content.match(/\)/g) || []).length;
+        if (openParens !== closeParens) {
+            issues.push(`${file.path}: Unbalanced parentheses (${openParens} open, ${closeParens} close)`);
+        }
+
+        // Check for common error patterns
+        if (content.includes('<<<<<<') || content.includes('>>>>>>')) {
+            issues.push(`${file.path}: Contains merge conflict markers`);
+        }
+
+        if (content.includes('undefined undefined') || content.includes('null null')) {
+            issues.push(`${file.path}: Contains suspicious undefined/null patterns`);
+        }
+
+        // Check for TypeScript/JavaScript specific issues
+        if (file.path.endsWith('.ts') || file.path.endsWith('.tsx')) {
+            // Missing imports (very basic check)
+            const usedIdentifiers = content.match(/\b(useState|useEffect|useCallback|useMemo|useRef)\b/g) || [];
+            if (usedIdentifiers.length > 0 && !content.includes("from 'react'") && !content.includes('from "react"')) {
+                if (!content.includes("import React") && !content.includes("import { ")) {
+                    issues.push(`${file.path}: Uses React hooks but may be missing React import`);
+                }
+            }
+        }
+    }
+
+    return {
+        valid: issues.length === 0,
+        issues,
+    };
 }

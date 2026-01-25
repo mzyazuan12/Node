@@ -1,6 +1,6 @@
 // ============================================
-// Sandbox Runner
-// Isolated workspace for code changes and verification
+// Enhanced Sandbox Runner
+// Isolated workspace with rollback, granular verification, and debugging support
 // ============================================
 
 import * as fs from 'fs/promises';
@@ -25,16 +25,41 @@ export interface CommandResult {
     duration: number;
 }
 
+export interface VerificationResult {
+    success: boolean;
+    failedStep?: string;
+    output?: string;
+    stepResults: {
+        step: string;
+        success: boolean;
+        duration: number;
+        output: string;
+    }[];
+}
+
+export interface FileSnapshot {
+    path: string;
+    content: string;
+    timestamp: number;
+}
+
 export type LogCallback = (message: string, level: 'info' | 'success' | 'error' | 'warning') => void;
 
 /**
- * Sandbox runner for isolated code changes
+ * Enhanced Sandbox runner with rollback and granular verification
  */
 export class SandboxRunner {
     private workspaceDir: string;
     private options: SandboxOptions;
     private config: ProjectConfig | null = null;
     private onLog: LogCallback;
+
+    // Rollback support
+    private fileSnapshots: Map<string, FileSnapshot[]> = new Map();
+    private snapshotIndex: number = 0;
+
+    // ESLint config for coder
+    private eslintConfig: string | null = null;
 
     constructor(options: SandboxOptions, onLog: LogCallback) {
         this.options = {
@@ -92,6 +117,28 @@ export class SandboxRunner {
         // Introspect the project
         this.config = await introspectProject(this.workspaceDir);
         this.onLog(`Detected ${this.config.packageManager} with ${this.config.hasNextJs ? 'Next.js' : 'unknown framework'}`, 'info');
+
+        // Load ESLint config if available
+        await this.loadEslintConfig();
+    }
+
+    /**
+     * Load ESLint configuration
+     */
+    private async loadEslintConfig(): Promise<void> {
+        const configFiles = ['.eslintrc.json', '.eslintrc.js', '.eslintrc', 'eslint.config.js', 'eslint.config.mjs'];
+
+        for (const configFile of configFiles) {
+            try {
+                const configPath = path.join(this.workspaceDir, configFile);
+                const content = await fs.readFile(configPath, 'utf-8');
+                this.eslintConfig = content;
+                this.onLog(`Loaded ESLint config from ${configFile}`, 'info');
+                break;
+            } catch {
+                // Config file doesn't exist
+            }
+        }
     }
 
     /**
@@ -128,9 +175,62 @@ export class SandboxRunner {
     }
 
     /**
-     * Apply file changes
+     * Create a snapshot of current file states
+     */
+    async createSnapshot(files: string[]): Promise<number> {
+        this.snapshotIndex++;
+
+        for (const filePath of files) {
+            try {
+                const fullPath = path.join(this.workspaceDir, filePath);
+                const content = await fs.readFile(fullPath, 'utf-8');
+
+                const snapshots = this.fileSnapshots.get(filePath) || [];
+                snapshots.push({
+                    path: filePath,
+                    content,
+                    timestamp: Date.now(),
+                });
+                this.fileSnapshots.set(filePath, snapshots);
+            } catch {
+                // File might not exist yet
+            }
+        }
+
+        return this.snapshotIndex;
+    }
+
+    /**
+     * Rollback files to a previous snapshot
+     */
+    async rollbackToSnapshot(files?: string[]): Promise<void> {
+        const filesToRollback = files || Array.from(this.fileSnapshots.keys());
+
+        for (const filePath of filesToRollback) {
+            const snapshots = this.fileSnapshots.get(filePath);
+            if (snapshots && snapshots.length > 0) {
+                const lastSnapshot = snapshots[snapshots.length - 1];
+                const fullPath = path.join(this.workspaceDir, filePath);
+
+                await fs.writeFile(fullPath, lastSnapshot.content, 'utf-8');
+                this.onLog(`Rolled back: ${filePath}`, 'warning');
+
+                // Remove this snapshot
+                snapshots.pop();
+                if (snapshots.length === 0) {
+                    this.fileSnapshots.delete(filePath);
+                }
+            }
+        }
+    }
+
+    /**
+     * Apply file changes with automatic snapshot
      */
     async applyChanges(files: { path: string; content: string }[]): Promise<void> {
+        // Create snapshot of existing files before changes
+        await this.createSnapshot(files.map(f => f.path));
+
         for (const file of files) {
             const fullPath = path.join(this.workspaceDir, file.path);
 
@@ -164,58 +264,237 @@ export class SandboxRunner {
     }
 
     /**
-     * Run verification pipeline
+     * List files matching a pattern
      */
-    async verify(): Promise<{ success: boolean; failedStep?: string; output?: string }> {
+    async listFiles(pattern?: string): Promise<string[]> {
+        const files: string[] = [];
+        const excludeDirs = ['node_modules', '.git', '.next', 'dist', 'build'];
+
+        const walkDir = async (dir: string): Promise<void> => {
+            const entries = await fs.readdir(dir, { withFileTypes: true });
+
+            for (const entry of entries) {
+                if (excludeDirs.includes(entry.name)) continue;
+
+                const fullPath = path.join(dir, entry.name);
+                const relativePath = path.relative(this.workspaceDir, fullPath);
+
+                if (entry.isDirectory()) {
+                    await walkDir(fullPath);
+                } else if (entry.isFile()) {
+                    if (!pattern || relativePath.includes(pattern) || new RegExp(pattern).test(relativePath)) {
+                        files.push(relativePath);
+                    }
+                }
+            }
+        };
+
+        await walkDir(this.workspaceDir);
+        return files;
+    }
+
+    /**
+     * Run verification pipeline with detailed results
+     */
+    async verify(): Promise<VerificationResult> {
         if (!this.config) {
             throw new Error('Project not introspected');
         }
 
-        const { availableScripts, packageManager } = this.config;
-        const runCmd = packageManager === 'npm' ? 'npm run' : packageManager;
+        const { availableScripts } = this.config;
+        const stepResults: VerificationResult['stepResults'] = [];
+
+        const getScriptCommand = (scriptName: string) => {
+            const command = this.config?.packageManager || 'npm';
+            const args = ['run', scriptName];
+            return {
+                command,
+                args,
+                display: `${command} ${args.join(' ')}`,
+            };
+        };
+
+        const runStep = async (
+            stepName: string,
+            cmd: { command: string; args: string[]; display: string },
+            timeout: number = 3 * 60 * 1000
+        ): Promise<boolean> => {
+            this.onLog(`Running ${stepName}: ${cmd.display}`, 'info');
+            const startTime = Date.now();
+
+            const result = await this.runCommand(cmd.command, cmd.args, { timeout });
+
+            const stepResult = {
+                step: stepName,
+                success: result.success,
+                duration: Date.now() - startTime,
+                output: result.stdout + result.stderr,
+            };
+            stepResults.push(stepResult);
+
+            if (!result.success) {
+                return false;
+            }
+
+            this.onLog(`${stepName} passed`, 'success');
+            return true;
+        };
 
         // Lint
         if (availableScripts.lint) {
-            this.onLog(`Running lint: ${runCmd} ${availableScripts.lint}`, 'info');
-            const result = await this.runCommand(runCmd, [availableScripts.lint]);
-            if (!result.success) {
-                return { success: false, failedStep: 'lint', output: result.stdout + result.stderr };
+            const cmd = getScriptCommand(availableScripts.lint);
+            if (!await runStep('lint', cmd)) {
+                const lastResult = stepResults[stepResults.length - 1];
+                return {
+                    success: false,
+                    failedStep: 'lint',
+                    output: lastResult.output,
+                    stepResults,
+                };
             }
-            this.onLog('Lint passed', 'success');
         }
 
         // Typecheck
         if (availableScripts.typecheck) {
-            this.onLog(`Running typecheck: ${runCmd} ${availableScripts.typecheck}`, 'info');
-            const result = await this.runCommand(runCmd, [availableScripts.typecheck]);
-            if (!result.success) {
-                return { success: false, failedStep: 'typecheck', output: result.stdout + result.stderr };
+            const cmd = getScriptCommand(availableScripts.typecheck);
+            if (!await runStep('typecheck', cmd)) {
+                const lastResult = stepResults[stepResults.length - 1];
+                return {
+                    success: false,
+                    failedStep: 'typecheck',
+                    output: lastResult.output,
+                    stepResults,
+                };
             }
-            this.onLog('Typecheck passed', 'success');
         }
 
         // Test
         if (availableScripts.test) {
-            this.onLog(`Running tests: ${runCmd} ${availableScripts.test}`, 'info');
-            const result = await this.runCommand(runCmd, [availableScripts.test]);
-            if (!result.success) {
-                return { success: false, failedStep: 'test', output: result.stdout + result.stderr };
+            const cmd = getScriptCommand(availableScripts.test);
+            if (!await runStep('test', cmd, 5 * 60 * 1000)) {
+                const lastResult = stepResults[stepResults.length - 1];
+                return {
+                    success: false,
+                    failedStep: 'test',
+                    output: lastResult.output,
+                    stepResults,
+                };
             }
-            this.onLog('Tests passed', 'success');
         }
 
         // Build (always for Next.js)
         if (availableScripts.build || this.config.hasNextJs) {
             const buildScript = availableScripts.build || 'build';
-            this.onLog(`Running build: ${runCmd} ${buildScript}`, 'info');
-            const result = await this.runCommand(runCmd, [buildScript], { timeout: 10 * 60 * 1000 });
-            if (!result.success) {
-                return { success: false, failedStep: 'build', output: result.stdout + result.stderr };
+            const cmd = getScriptCommand(buildScript);
+            if (!await runStep('build', cmd, 10 * 60 * 1000)) {
+                const lastResult = stepResults[stepResults.length - 1];
+                return {
+                    success: false,
+                    failedStep: 'build',
+                    output: lastResult.output,
+                    stepResults,
+                };
             }
-            this.onLog('Build passed', 'success');
         }
 
-        return { success: true };
+        return { success: true, stepResults };
+    }
+
+    /**
+     * Run targeted verification for specific files
+     */
+    async verifyFiles(files: string[]): Promise<VerificationResult> {
+        const stepResults: VerificationResult['stepResults'] = [];
+
+        // TypeScript check for specific files
+        const tsFiles = files.filter(f => f.endsWith('.ts') || f.endsWith('.tsx'));
+        if (tsFiles.length > 0 && this.config?.availableScripts.typecheck) {
+            this.onLog(`Type checking ${tsFiles.length} files...`, 'info');
+
+            // Run tsc with --noEmit for specific files
+            const result = await this.runCommand('npx', ['tsc', '--noEmit', ...tsFiles]);
+
+            stepResults.push({
+                step: 'typecheck',
+                success: result.success,
+                duration: result.duration,
+                output: result.stdout + result.stderr,
+            });
+
+            if (!result.success) {
+                return {
+                    success: false,
+                    failedStep: 'typecheck',
+                    output: result.stdout + result.stderr,
+                    stepResults,
+                };
+            }
+        }
+
+        // ESLint for specific files
+        const lintableFiles = files.filter(f =>
+            f.endsWith('.ts') || f.endsWith('.tsx') || f.endsWith('.js') || f.endsWith('.jsx')
+        );
+        if (lintableFiles.length > 0 && this.config?.availableScripts.lint) {
+            this.onLog(`Linting ${lintableFiles.length} files...`, 'info');
+
+            const result = await this.runCommand('npx', ['eslint', ...lintableFiles]);
+
+            stepResults.push({
+                step: 'lint',
+                success: result.success,
+                duration: result.duration,
+                output: result.stdout + result.stderr,
+            });
+
+            if (!result.success) {
+                return {
+                    success: false,
+                    failedStep: 'lint',
+                    output: result.stdout + result.stderr,
+                    stepResults,
+                };
+            }
+        }
+
+        return { success: true, stepResults };
+    }
+
+    /**
+     * Run a quick syntax check
+     */
+    async quickSyntaxCheck(files: string[]): Promise<{ valid: boolean; errors: string[] }> {
+        const errors: string[] = [];
+
+        for (const filePath of files) {
+            try {
+                const content = await this.readFile(filePath);
+
+                // Check for unbalanced braces
+                const openBraces = (content.match(/{/g) || []).length;
+                const closeBraces = (content.match(/}/g) || []).length;
+                if (openBraces !== closeBraces) {
+                    errors.push(`${filePath}: Unbalanced braces`);
+                }
+
+                // Check for unbalanced parentheses
+                const openParens = (content.match(/\(/g) || []).length;
+                const closeParens = (content.match(/\)/g) || []).length;
+                if (openParens !== closeParens) {
+                    errors.push(`${filePath}: Unbalanced parentheses`);
+                }
+
+                // Check for empty file
+                if (content.trim().length === 0) {
+                    errors.push(`${filePath}: Empty file`);
+                }
+
+            } catch (error) {
+                errors.push(`${filePath}: Cannot read file`);
+            }
+        }
+
+        return { valid: errors.length === 0, errors };
     }
 
     /**
@@ -232,7 +511,6 @@ export class SandboxRunner {
         await this.runCommand('git', ['config', 'user.name', 'Node Bot']);
 
         // Write commit message to a temp file to avoid shell escaping issues
-        // This handles newlines, quotes, and special characters safely
         const commitMsgPath = path.join(this.workspaceDir, '.git', 'COMMIT_MSG_TEMP');
         await fs.writeFile(commitMsgPath, message, 'utf-8');
 
@@ -278,7 +556,7 @@ export class SandboxRunner {
     /**
      * Get repo context for planning
      */
-    async getRepoContext(): Promise<RepoContext> {
+    async getRepoContext(): Promise<RepoContext & { eslintConfig?: string }> {
         if (!this.config) {
             throw new Error('Project not introspected');
         }
@@ -291,6 +569,7 @@ export class SandboxRunner {
             hasNextJs: this.config.hasNextJs,
             availableScripts: Object.values(this.config.availableScripts).filter(Boolean) as string[],
             relevantFiles: [], // Will be populated by caller
+            eslintConfig: this.eslintConfig || undefined,
         };
     }
 
@@ -392,6 +671,10 @@ export class SandboxRunner {
 
     get projectConfig(): ProjectConfig | null {
         return this.config;
+    }
+
+    get eslint(): string | null {
+        return this.eslintConfig;
     }
 }
 
