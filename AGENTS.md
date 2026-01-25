@@ -35,10 +35,11 @@ lib/
 ```
 
 ## User Preferences
-(None specified yet)
+- Pure black background (#000000) for the entire app
+- High contrast text (bright foreground colors) for readability
 
 ## Project Guidelines
-- Dark theme by default with orange/red accent colors
+- Pure black theme by default with orange/red accent colors
 - Use Manrope font family
 - Glass morphism effects for floating elements
 - Severity colors: Critical (red), High (orange), Medium (yellow), Low (green)
