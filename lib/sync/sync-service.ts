@@ -35,16 +35,18 @@ function delay(ms: number): Promise<void> {
 
 /**
  * Ingest a single Reddit thread URL
+ * When resync is true, removes feedback items that no longer exist on Reddit
  */
 export async function ingestThreadUrl(
     projectId: string,
     url: string,
-    options: { maxComments?: number } = {}
+    options: { maxComments?: number; resync?: boolean } = {}
 ): Promise<IngestResult> {
-    const { maxComments = 500 } = options;
+    const { maxComments = 500, resync = false } = options;
+    const supabase = createAdminClient();
 
     try {
-        console.log(`[SYNC] Ingesting thread: ${url}`);
+        console.log(`[SYNC] Ingesting thread: ${url}${resync ? ' (resync mode)' : ''}`);
         console.log(`[SYNC] Max comments: ${maxComments}`);
 
         // Parse the thread
@@ -57,7 +59,44 @@ export async function ingestThreadUrl(
 
         // Convert to feedback items
         const items = threadToFeedbackItems(thread, projectId);
+        const newExternalIds = items.map(i => i.external_id);
         console.log(`[SYNC] Created ${items.length} feedback items (1 post + ${items.length - 1} comments)`);
+
+        // If resync mode, delete feedback items that no longer exist in the thread
+        if (resync) {
+            // Get existing feedback items for this thread URL
+            const { data: existingItems } = await supabase
+                .from('feedback_items')
+                .select('id, external_id')
+                .eq('project_id', projectId)
+                .eq('source_id', thread.sourceUrl);
+
+            if (existingItems && existingItems.length > 0) {
+                // Find items to delete (exist in DB but not in new fetch)
+                const itemsToDelete = existingItems.filter(
+                    existing => !newExternalIds.includes(existing.external_id)
+                );
+
+                if (itemsToDelete.length > 0) {
+                    const deleteIds = itemsToDelete.map(i => i.id);
+                    console.log(`[SYNC] Deleting ${itemsToDelete.length} items no longer in thread`);
+
+                    // First delete from cluster_members
+                    await supabase
+                        .from('cluster_members')
+                        .delete()
+                        .in('feedback_item_id', deleteIds);
+
+                    // Then delete the feedback items
+                    await supabase
+                        .from('feedback_items')
+                        .delete()
+                        .in('id', deleteIds);
+
+                    console.log(`[SYNC] Deleted ${itemsToDelete.length} removed items`);
+                }
+            }
+        }
 
         // Upsert to database
         const result = await upsertFeedbackItems(items);

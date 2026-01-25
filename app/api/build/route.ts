@@ -66,7 +66,7 @@ export async function POST(request: NextRequest) {
         }
 
         const body = await request.json();
-        const { projectId, clusterId } = body;
+        const { projectId, clusterId, primaryComment } = body;
 
         // Validate required fields
         if (!projectId || !clusterId) {
@@ -80,11 +80,15 @@ export async function POST(request: NextRequest) {
         const newBuild = await createBuildJob(projectId, clusterId);
 
         // Add initial log
-        await addBuildLog(newBuild.id, 'Build job queued', 'info');
+        if (primaryComment) {
+            await addBuildLog(newBuild.id, `Build job queued with custom requirement from u/${primaryComment.author}`, 'info');
+        } else {
+            await addBuildLog(newBuild.id, 'Build job queued', 'info');
+        }
 
         // Trigger build runner asynchronously (non-blocking)
         // In production, this would be a background job/queue
-        triggerBuildRunner(newBuild.id).catch(error => {
+        triggerBuildRunner(newBuild.id, primaryComment).catch(error => {
             console.error('[Build API] Runner error:', error);
         });
 
@@ -103,15 +107,22 @@ export async function POST(request: NextRequest) {
     }
 }
 
+interface PrimaryComment {
+    id: string;
+    author: string;
+    content: string;
+    upvotes: number;
+}
+
 /**
  * Trigger the build runner in the background
  */
-async function triggerBuildRunner(buildId: string): Promise<void> {
+async function triggerBuildRunner(buildId: string, primaryComment?: PrimaryComment): Promise<void> {
     // Import dynamically to avoid circular deps
     const { runFullBuildPipeline } = await import('@/lib/jobs/build-pipeline');
 
     try {
-        await runFullBuildPipeline(buildId);
+        await runFullBuildPipeline(buildId, primaryComment);
     } catch (error) {
         console.error(`[Build Runner] Failed for build ${buildId}:`, error);
         await updateBuildStatus(buildId, 'failed', {

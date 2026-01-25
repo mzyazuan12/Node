@@ -243,7 +243,7 @@ export default function IntegrationsPage() {
     await saveRedditSources({ threadUrls: urls });
   };
 
-  // Ingest a specific thread URL
+  // Ingest a specific thread URL (resync mode removes deleted comments)
   const ingestThreadUrl = async (url: string) => {
     if (!selectedProjectId) return;
     try {
@@ -257,6 +257,7 @@ export default function IntegrationsPage() {
           url: url,
           maxComments: 500,
           runClustering: true,
+          resync: true, // Enable resync to remove deleted comments
         }),
       });
       const result = await response.json();

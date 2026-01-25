@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
-import { useCluster, startBuild, createIssue } from "@/lib/hooks";
+import { useCluster, startBuild, createIssue, resyncCluster } from "@/lib/hooks";
 import {
   ArrowLeft,
   Bug,
@@ -28,6 +28,8 @@ import {
   CheckCircle2,
   Info,
   Loader2,
+  RefreshCw,
+  Play,
 } from "lucide-react";
 
 const typeIcons = {
@@ -47,11 +49,13 @@ export default function ClusterDetailPage() {
   const router = useRouter();
   const clusterId = params.id as string;
 
-  const { data: cluster, loading, error } = useCluster(clusterId);
+  const { data: cluster, loading, error, refetch } = useCluster(clusterId);
   const [isEditing, setIsEditing] = useState(false);
   const [summary, setSummary] = useState("");
   const [isBuilding, setIsBuilding] = useState(false);
   const [isCreatingIssue, setIsCreatingIssue] = useState(false);
+  const [isResyncing, setIsResyncing] = useState(false);
+  const [buildingCommentId, setBuildingCommentId] = useState<string | null>(null);
 
   // Update summary when cluster loads
   if (cluster && summary === "") {
@@ -94,6 +98,52 @@ export default function ClusterDetailPage() {
       alert('Failed to create issue');
     } finally {
       setIsCreatingIssue(false);
+    }
+  };
+
+  const handleResync = async () => {
+    if (!cluster) return;
+
+    setIsResyncing(true);
+    try {
+      const result = await resyncCluster(cluster.id);
+      if (result.success && result.data) {
+        alert(`✓ Resync complete!\n\n• ${result.data.commentsUpdated} comments fetched\n• ${result.data.clustersRegenerated} cluster(s) updated`);
+        // Refresh the cluster data
+        refetch();
+      } else {
+        alert(result.error || 'Failed to resync');
+      }
+    } catch (err) {
+      console.error('Resync error:', err);
+      alert('Failed to resync cluster');
+    } finally {
+      setIsResyncing(false);
+    }
+  };
+
+  const handleBuildFromComment = async (comment: { id: string; author: string; content: string; upvotes: number }) => {
+    if (!cluster) return;
+
+    setBuildingCommentId(comment.id);
+    try {
+      const result = await startBuild(cluster.projectId, cluster.id, {
+        id: comment.id,
+        author: comment.author,
+        content: comment.content,
+        upvotes: comment.upvotes,
+      });
+      if (result.success && result.data) {
+        // Navigate to the build page
+        router.push(`/app/builds/${result.data.id}`);
+      } else {
+        alert(result.error || 'Failed to start build');
+      }
+    } catch (err) {
+      console.error('Build from comment error:', err);
+      alert('Failed to start build');
+    } finally {
+      setBuildingCommentId(null);
     }
   };
 
@@ -286,10 +336,26 @@ export default function ClusterDetailPage() {
                     >
                       <div className="flex items-center justify-between">
                         <span className="text-sm font-medium">{comment.author}</span>
-                        <span className="text-sm text-muted-foreground flex items-center gap-1">
-                          <ThumbsUp className="w-3.5 h-3.5" />
-                          {comment.upvotes}
-                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm text-muted-foreground flex items-center gap-1">
+                            <ThumbsUp className="w-3.5 h-3.5" />
+                            {comment.upvotes}
+                          </span>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleBuildFromComment(comment)}
+                            disabled={buildingCommentId === comment.id}
+                            className="h-7 text-xs"
+                          >
+                            {buildingCommentId === comment.id ? (
+                              <Loader2 className="w-3 h-3 mr-1 animate-spin" />
+                            ) : (
+                              <Hammer className="w-3 h-3 mr-1" />
+                            )}
+                            Build PRD
+                          </Button>
+                        </div>
                       </div>
                       <p className="text-sm text-muted-foreground mt-2">
                         {comment.content}
@@ -390,6 +456,19 @@ export default function ClusterDetailPage() {
                   <Github className="w-4 h-4 mr-2" />
                 )}
                 Create GitHub Issue
+              </Button>
+              <Button
+                variant="outline"
+                className="w-full"
+                onClick={handleResync}
+                disabled={isResyncing}
+              >
+                {isResyncing ? (
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                ) : (
+                  <RefreshCw className="w-4 h-4 mr-2" />
+                )}
+                Resync from Reddit
               </Button>
               <Separator />
               <Button variant="ghost" className="w-full text-muted-foreground">

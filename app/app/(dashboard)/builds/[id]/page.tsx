@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { motion } from "framer-motion";
@@ -61,22 +61,28 @@ function getStepStatus(stepStatus: string, currentStatus: string): 'completed' |
 export default function BuildDetailPage() {
   const params = useParams();
   const buildId = params.id as string;
+  const logsEndRef = useRef<HTMLDivElement>(null);
 
   const { data: build, loading: buildLoading, error: buildError, refetch: refetchBuild } = useBuild(buildId);
-  const { logs, loading: logsLoading, error: logsError } = useBuildLogs(buildId, true);
+  const { logs, loading: logsLoading, hasMore } = useBuildLogs(buildId, true);
 
-  const [autoRefresh, setAutoRefresh] = useState(true);
-
-  // Auto-refresh when build is in progress
+  // Auto-scroll to bottom when new logs arrive
   useEffect(() => {
-    if (!autoRefresh || !build) return;
+    if (logsEndRef.current) {
+      logsEndRef.current.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [logs]);
+
+  // Auto-refresh build status (less frequently than logs)
+  useEffect(() => {
+    if (!build) return;
 
     const inProgressStatuses = ['queued', 'sandboxing', 'planning', 'coding', 'verifying', 'pushing', 'building'];
     if (inProgressStatuses.includes(build.status)) {
-      const interval = setInterval(refetchBuild, 3000);
+      const interval = setInterval(refetchBuild, 5000);
       return () => clearInterval(interval);
     }
-  }, [build, autoRefresh, refetchBuild]);
+  }, [build, refetchBuild]);
 
   if (buildLoading) {
     return (
@@ -179,7 +185,7 @@ export default function BuildDetailPage() {
             <CardHeader>
               <CardTitle className="text-lg flex items-center gap-2">
                 Live Logs
-                {isInProgress && (
+                {hasMore && (
                   <span className="flex items-center gap-1 text-xs text-green-400 font-normal">
                     <span className="w-2 h-2 rounded-full bg-green-400 animate-pulse" />
                     Streaming
@@ -221,12 +227,13 @@ export default function BuildDetailPage() {
                     </motion.div>
                   ))
                 )}
-                {isInProgress && (
+                {hasMore && (
                   <div className="flex items-center gap-2 py-1 text-muted-foreground">
                     <Loader2 className="w-3 h-3 animate-spin" />
                     <span className="animate-pulse">Processing...</span>
                   </div>
                 )}
+                <div ref={logsEndRef} />
               </div>
             </CardContent>
           </Card>
