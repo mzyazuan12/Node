@@ -76,6 +76,21 @@ export function SeeItInActionSection() {
 
     const screenOpacity = useTransform(progress, [0.12, 0.2], [0, 1]);
     const screenScale = useTransform(progress, [0.12, 0.25], [0.5, 1]);
+    
+    // Rotation animation: start at 60° (rotateX -30deg), then rotateY left → right → middle
+    // Progress ranges: 0.2-0.3 (appear at 60°), 0.3-0.4 (rotate left), 0.4-0.5 (rotate right), 0.5-0.6 (back to middle), 0.6+ (stay middle)
+    const screenRotateX = useTransform(
+      progress,
+      [0.2, 0.3, 0.6],
+      [-30, -30, 0],
+      { clamp: false }
+    );
+    const screenRotateY = useTransform(
+      progress,
+      [0.2, 0.3, 0.4, 0.5, 0.6],
+      [0, -25, 25, 0, 0],
+      { clamp: false }
+    );
 
   const orangeGradientProgress = useTransform(progress, [0.15, 0.35], [0, 100]);
   
@@ -124,14 +139,20 @@ export function SeeItInActionSection() {
       return Math.abs(elementCenter - viewportCenter) < tolerance;
     };
 
+    let rafId: number;
     const observer = new IntersectionObserver(
       (entries) => {
         const entry = entries[0];
         if (entry.isIntersecting && !isComplete && checkCenterPosition()) {
-          setIsLocked(true);
+          // Use requestAnimationFrame to prevent vibration
+          rafId = requestAnimationFrame(() => {
+            setIsLocked(true);
+          });
         } else if (!entry.isIntersecting) {
           if (progress.get() === 0) {
-            setIsLocked(false);
+            rafId = requestAnimationFrame(() => {
+              setIsLocked(false);
+            });
           }
         }
       },
@@ -139,7 +160,10 @@ export function SeeItInActionSection() {
     );
 
     observer.observe(container);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      if (rafId) cancelAnimationFrame(rafId);
+    };
   }, [isComplete, progress]);
 
   const handleWheel = useCallback((e: WheelEvent) => {
@@ -149,22 +173,26 @@ export function SeeItInActionSection() {
 
     const delta = e.deltaY;
     const sensitivity = 0.0008;
-    const newProgress = Math.max(0, Math.min(1, progress.get() + delta * sensitivity));
+    const currentProgress = progress.get();
+    const newProgress = Math.max(0, Math.min(1, currentProgress + delta * sensitivity));
 
-    if (newProgress <= 0 && delta < 0) {
-      setIsLocked(false);
-      progress.set(0);
-      return;
-    }
+    // Use requestAnimationFrame to smooth updates and prevent vibration
+    requestAnimationFrame(() => {
+      if (newProgress <= 0 && delta < 0) {
+        setIsLocked(false);
+        progress.set(0);
+        return;
+      }
 
-    if (newProgress >= 1 && delta > 0) {
-      setIsLocked(false);
-      setIsComplete(true);
-      progress.set(1);
-      return;
-    }
+      if (newProgress >= 1 && delta > 0) {
+        setIsLocked(false);
+        setIsComplete(true);
+        progress.set(1);
+        return;
+      }
 
-    progress.set(newProgress);
+      progress.set(newProgress);
+    });
   }, [isLocked, progress]);
 
   useEffect(() => {
@@ -182,37 +210,53 @@ export function SeeItInActionSection() {
   }, [isLocked, handleWheel]);
 
   useEffect(() => {
+    let rafId: number;
+    let ticking = false;
+    
     const handleScroll = () => {
-      const container = containerRef.current;
-      if (!container || isLocked) return;
+      if (ticking) return;
+      ticking = true;
+      
+      rafId = requestAnimationFrame(() => {
+        const container = containerRef.current;
+        if (!container || isLocked) {
+          ticking = false;
+          return;
+        }
 
-      const rect = container.getBoundingClientRect();
-      const viewportHeight = window.innerHeight;
-      const elementCenter = rect.top + rect.height / 2;
-      const viewportCenter = viewportHeight / 2;
-      const tolerance = viewportHeight * 0.15;
-      const isCentered = Math.abs(elementCenter - viewportCenter) < tolerance;
-      
-      if (isComplete && rect.top >= 0) {
-        setIsComplete(false);
-        progress.set(1);
-        setIsLocked(true);
-      }
-      
-      if (!isComplete && isCentered && rect.bottom > 0) {
-        if (progress.get() === 0) {
+        const rect = container.getBoundingClientRect();
+        const viewportHeight = window.innerHeight;
+        const elementCenter = rect.top + rect.height / 2;
+        const viewportCenter = viewportHeight / 2;
+        const tolerance = viewportHeight * 0.15;
+        const isCentered = Math.abs(elementCenter - viewportCenter) < tolerance;
+        
+        if (isComplete && rect.top >= 0) {
+          setIsComplete(false);
+          progress.set(1);
           setIsLocked(true);
         }
-      }
+        
+        if (!isComplete && isCentered && rect.bottom > 0) {
+          if (progress.get() === 0) {
+            setIsLocked(true);
+          }
+        }
+        
+        ticking = false;
+      });
     };
 
     window.addEventListener("scroll", handleScroll, { passive: true });
-    return () => window.removeEventListener("scroll", handleScroll);
+    return () => {
+      window.removeEventListener("scroll", handleScroll);
+      if (rafId) cancelAnimationFrame(rafId);
+    };
   }, [isComplete, isLocked, progress]);
 
   return (
     <section ref={containerRef} className="relative z-30 bg-black">
-      <div className="h-screen w-full overflow-hidden flex items-center justify-center relative">
+      <div className="h-screen w-full overflow-hidden flex items-center justify-center relative" style={{ perspective: "1000px" }}>
         <motion.div 
           className="absolute inset-0 bg-black z-0"
           style={{ 
@@ -237,10 +281,15 @@ export function SeeItInActionSection() {
           className="relative w-full max-w-5xl px-4 z-20"
           style={{ 
             opacity: screenOpacity, 
-            scale: screenScale
+            scale: screenScale,
+            rotateX: screenRotateX,
+            rotateY: screenRotateY,
+            transformStyle: "preserve-3d",
+            willChange: "transform",
+            transformOrigin: "center center",
           }}
         >
-          <div className="relative rounded-2xl border-4 border-white/10 bg-black overflow-hidden shadow-[0_0_50px_rgba(0,0,0,0.5)]">
+          <div className="relative rounded-2xl border-4 border-white/10 bg-black overflow-hidden shadow-[0_0_50px_rgba(0,0,0,0.5)]" style={{ transformStyle: "preserve-3d" }}>
             <motion.div
               className="absolute inset-0 pointer-events-none z-10"
               style={{

@@ -125,12 +125,13 @@ export default function LandingPage() {
 
 <section className="py-32 px-6 bg-black text-white">
               <div className="max-w-7xl mx-auto">
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-16 items-center">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
                   <motion.div
                     initial={{ opacity: 0, x: -30 }}
                     whileInView={{ opacity: 1, x: 0 }}
                     viewport={{ once: true }}
                     transition={{ duration: 0.6 }}
+                    className="lg:pl-0"
                   >
                     <p className="text-sm uppercase tracking-widest text-white/40 mb-4 font-medium">GitHub Integration</p>
                     <h2 className="text-4xl md:text-5xl lg:text-6xl font-bold tracking-tighter text-white leading-[1.1] mb-6">
@@ -149,7 +150,7 @@ export default function LandingPage() {
                     whileInView={{ opacity: 1, x: 0 }}
                     viewport={{ once: true }}
                     transition={{ duration: 0.6, delay: 0.2 }}
-                    className="flex justify-center lg:justify-end lg:pl-8"
+                    className="flex justify-center lg:justify-end lg:pr-0"
                   >
                     <GitHubContributionGraph />
                   </motion.div>
@@ -171,7 +172,7 @@ export default function LandingPage() {
                     whileInView={{ opacity: 1, x: 0 }}
                     viewport={{ once: true }}
                     transition={{ duration: 0.6 }}
-                    className="relative z-10 flex justify-center lg:justify-end lg:pr-8"
+                    className="relative z-10 flex justify-center lg:justify-start lg:pl-8"
                   >
                     <RedditIntegrationPreview />
                   </motion.div>
@@ -183,7 +184,7 @@ export default function LandingPage() {
                     whileInView={{ opacity: 1, x: 0 }}
                     viewport={{ once: true }}
                     transition={{ duration: 0.6, delay: 0.2 }}
-                    className="max-w-lg lg:pl-8"
+                    className="max-w-lg lg:ml-auto lg:mr-0 lg:pr-0"
                   >
                     <div className="flex items-center gap-3 mb-4">
                       <div className="w-10 h-10 rounded-lg bg-[#FF4500] flex items-center justify-center">
