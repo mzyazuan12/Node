@@ -9,6 +9,7 @@ import { motion } from "framer-motion";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { InteractiveNodeBg } from "@/components/InteractiveNodeBg";
+import { HeroParticles } from "@/components/HeroParticles";
 import { SeeItInActionSection, NodeTextReveal } from "@/components/SeeItInActionSection";
 import { GitHubContributionGraph } from "@/components/GitHubContributionGraph";
 import { RedditIntegrationPreview } from "@/components/RedditIntegrationPreview";
@@ -60,18 +61,15 @@ export default function LandingPage() {
 
       <div className="relative z-20 bg-black">
         <main className="relative z-10">
-<section className="pt-40 pb-32 px-6 relative overflow-hidden">
-              <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                <div className="absolute w-[800px] h-[600px] bg-orange-500/10 blur-[150px] rounded-full animate-pulse" style={{ animationDuration: '4s' }} />
-                <div className="absolute w-[600px] h-[400px] bg-orange-400/15 blur-[100px] rounded-full" />
-              </div>
+<section className="pt-40 pb-32 px-6 relative">
+              <HeroParticles />
               <div className="max-w-7xl mx-auto relative z-10">
-              <motion.div
-                className="text-center max-w-4xl mx-auto"
-                initial="initial"
-                animate="animate"
-                variants={stagger}
-              >
+                <motion.div
+                  className="text-center max-w-4xl mx-auto"
+                  initial="initial"
+                  animate="animate"
+                  variants={stagger}
+                >
                 <motion.h1
                   variants={fadeInUp}
                   className="text-6xl md:text-8xl font-bold mb-8 leading-[1.1] tracking-tighter text-white"
