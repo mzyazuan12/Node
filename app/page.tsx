@@ -7,8 +7,6 @@ import { Button } from "@/components/ui/button";
 import { InteractiveNodeBg } from "@/components/InteractiveNodeBg";
 import {
   Github,
-  Radio,
-  Layers,
   GitPullRequest,
   ArrowRight,
   Zap,
@@ -131,31 +129,7 @@ export default function LandingPage() {
               </motion.div>
             </motion.div>
 
-            <motion.div
-              className="mt-20 grid grid-cols-1 md:grid-cols-3 gap-8"
-              initial={{ opacity: 0, y: 40 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.4 }}
-            >
-              <StepCard
-                icon={<Radio className="w-8 h-8" />}
-                title="Listen"
-                description="Connect your subreddits and keywords. Our AI monitors discussions 24/7, catching every piece of feedback."
-                color="orange"
-              />
-              <StepCard
-                icon={<Layers className="w-8 h-8" />}
-                title="Cluster"
-                description="Similar feedback gets grouped automatically. Each cluster is scored by severity and assigned a type: Bug, Feature, or UX."
-                color="blue"
-              />
-              <StepCard
-                icon={<GitPullRequest className="w-8 h-8" />}
-                title="PR"
-                description="One click to generate a pull request. Our AI writes the code, tests, and opens a PR in your repository."
-                color="green"
-              />
-            </motion.div>
+
           </div>
         </section>
 
@@ -375,45 +349,6 @@ export default function LandingPage() {
         </div>
       </footer>
     </div>
-  );
-}
-
-function StepCard({
-  icon,
-  title,
-  description,
-  color
-}: {
-  icon: React.ReactNode;
-  title: string;
-  description: string;
-  color: "orange" | "blue" | "green";
-}) {
-  const colorClasses = {
-    orange: "from-orange-500 to-red-600 bg-orange-500/10 glow-orange",
-    blue: "from-blue-500 to-cyan-600 bg-blue-500/10 glow-blue",
-    green: "from-green-500 to-emerald-600 bg-green-500/10 glow-green",
-  };
-
-  return (
-    <motion.div
-      className={`relative group rounded-2xl border bg-card overflow-hidden ${colorClasses[color].split(" ").pop()}`}
-      whileHover={{ y: -4 }}
-      transition={{ duration: 0.2 }}
-    >
-      <div className="p-8 h-full">
-        <div className="flex items-center gap-4 mb-6">
-          <div className={`w-12 h-12 rounded-full bg-gradient-to-br ${colorClasses[color].split(" ")[0]} ${colorClasses[color].split(" ")[1]} flex items-center justify-center text-white shadow-lg`}>
-            {icon}
-          </div>
-          <div>
-            <h3 className="text-xl font-bold text-white">{title}</h3>
-            <p className="text-xs text-muted-foreground">Automated Pipeline</p>
-          </div>
-        </div>
-        <p className="text-muted-foreground leading-relaxed">{description}</p>
-      </div>
-    </motion.div>
   );
 }
 
