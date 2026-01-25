@@ -67,12 +67,10 @@ const config: Config = {
         md: 'calc(var(--radius) - 2px)',
         sm: 'calc(var(--radius) - 4px)',
       },
-        fontFamily: {
-          sans: ['var(--font-geist-sans)', 'system-ui', 'sans-serif'],
-          mono: ['var(--font-geist-mono)', 'monospace'],
-          'space-grotesk': ['var(--font-space-grotesk)', 'sans-serif'],
-        },
-
+      fontFamily: {
+        sans: ['var(--font-geist-sans)', 'system-ui', 'sans-serif'],
+        mono: ['var(--font-geist-mono)', 'monospace'],
+      },
       keyframes: {
         'accordion-down': {
           from: { height: '0' },
